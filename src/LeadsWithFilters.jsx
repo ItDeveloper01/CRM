@@ -7869,7 +7869,20 @@ export default function LeadListWithFilters({
   // Inside your component
   const { hasPermission } = usePermission();
 
+  const availableContexts = sessionUser?.availableContexts || [];
 
+
+console.log("Available contexts:", availableContexts);
+
+const hasPermissionInAnyContext = (permission) => {
+  debugger;
+  
+    return availableContexts?.some(context =>
+        hasPermission(
+            `${context.departmentName}.${context.verticalName}.${permission}`
+        )
+    ) ?? false;
+};
 
   
 // ============================================================
@@ -7893,11 +7906,11 @@ export default function LeadListWithFilters({
 // For now all are TRUE.
 // ============================================================
 
-const SHOW_TRANSFER_OPTIONS = hasPermission("Sales.Holiday.Lead.BulkTransfer");
+const SHOW_TRANSFER_OPTIONS =  hasPermissionInAnyContext("Lead.BulkTransfer");   //hasPermission("Sales.Holiday.Lead.BulkTransfer");
 
-const CAN_TRANSFER_CONFIRMED = hasPermission("Sales.Holiday.Lead.Transfer");
+const CAN_TRANSFER_CONFIRMED = hasPermissionInAnyContext("Lead.Transfer");//hasPermission("Sales.Holiday.Lead.Transfer");
 
-const CAN_TRANSFER_LOST = hasPermission("Sales.Holiday.Lead.Transfer");
+const CAN_TRANSFER_LOST = hasPermissionInAnyContext("Lead.Transfer");//hasPermission("Sales.Holiday.Lead.Transfer");
 
 
   console.log("Holiday Transfer Permissions:", {
@@ -7912,11 +7925,11 @@ const CAN_TRANSFER_LOST = hasPermission("Sales.Holiday.Lead.Transfer");
 // ============================================================
 // These are intentionally hard-coded for now.
 // Later they can come from DB / SessionContext exactly like transfer.
-const SHOW_REOPEN_OPTIONS = hasPermission("Sales.Holiday.Lead.BulkReOpen");
-const CAN_REOPEN_CONFIRMED = hasPermission("Sales.Holiday.Lead.ReOpen");
-const CAN_REOPEN_LOST = hasPermission("Sales.Holiday.Lead.ReOpen");
-const CAN_REOPEN_POSTPONED = hasPermission("Sales.Holiday.Lead.ReOpen");
-const CAN_REOPEN_CLOSED = hasPermission("Sales.Holiday.Lead.ReOpen");
+const SHOW_REOPEN_OPTIONS = hasPermissionInAnyContext("Lead.BulkReOpen"); // hasPermission("Sales.Holiday.Lead.BulkReOpen");
+const CAN_REOPEN_CONFIRMED = hasPermissionInAnyContext("Lead.ReOpen");
+const CAN_REOPEN_LOST = hasPermissionInAnyContext("Lead.ReOpen");
+const CAN_REOPEN_POSTPONED = hasPermissionInAnyContext("Lead.ReOpen");
+const CAN_REOPEN_CLOSED = hasPermissionInAnyContext("Lead.ReOpen");
 
   // ==========================================================
   // VIEW MODAL STATE
