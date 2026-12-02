@@ -34,9 +34,9 @@ ERROR_FETCHING_CITIES : "Error fetching cities:",
 
 export const BannerMessages = {
   EMPTY_MESSAGE_ERROR: "Please enter a message before sending!",
-  BROADCAST_SUCCESS: "Message broadcasted successfully!",
+  BROADCAST_SUCCESS: "Message broadcasted successfully! It is now displayed on the Dashboard and will remain visible for 24 hours.",
   SEND_FAIL: "Failed to send message.",
-  DELETE_SUCCESS: "Message deleted successfully!",
+  DELETE_SUCCESS: "Appreciation message deleted successfully! It will no longer be displayed on the Dashboard.",
   DELETE_FAIL: "Failed to delete message.",
 };
 
@@ -54,6 +54,7 @@ export const MESSAGE_TYPES = {
 };
 // constants.js
 export const MESSAGE_TYPES_DETAILS = {
+
   WARNING: {
     icon: "⚠️",
     label: "Warning",

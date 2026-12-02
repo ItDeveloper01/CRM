@@ -13,6 +13,24 @@ function AppreciationBannerAdmin() {
   const [messages, setMessages] = useState([]);
   const { showMessage } = useMessageBox();
 
+    // Convert date into DD/MM/YYYY format
+  const formatDate = (date) => {
+    return new Date(date).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true
+    });
+  };
+  const activeCount = messages.filter(
+  (msg) => msg.status?.toLowerCase() === "active"
+).length;
+
+const inactiveCount = messages.filter(
+  (msg) => msg.status?.toLowerCase() === "inactive"
+).length;
 
 //userId: sessionUser.user.userId
 useEffect (() => {
@@ -22,7 +40,7 @@ useEffect (() => {
     try {
       const apiStr = config.apiUrl + ApiEndpoints.GET_USER_MESSAGES_FOR_DELETE;
       const response = await axios.get(apiStr, {
-        params: { userId: sessionUser.user.userId },
+      params: { userId: sessionUser.user.userId },
       });
       debugger
       setMessages(response.data);
@@ -68,17 +86,17 @@ debugger;
       );
 
       // Show success message
-      showMessage(BannerMessages.DELETE_SUCCESS, MESSAGE_TYPES.INFO);
-
+     showMessage(
+     `"${messageToDelete.message}"\n\n${BannerMessages.DELETE_SUCCESS}`, MESSAGE_TYPES.INFO
+   
+);
     } catch (error) {
       console.error("Error deleting message:", error);
       showMessage(BannerMessages.DELETE_FAIL, MESSAGE_TYPES.ERROR);
     } finally {
       setLoading(false);
     }
-  };
-
-
+  };debugger;
   const sendMessage = async () => {
     if (!text.trim()) {
       showMessage(BannerMessages.EMPTY_MESSAGE_ERROR, MESSAGE_TYPES.ERROR);
@@ -87,13 +105,13 @@ debugger;
 
     setLoading(true);
     try {
-      debugger;
-      const apiStr = config.apiUrl + ApiEndpoints.POST_MESSAGE;
-      await axios.post(
+     
+    const apiStr = config.apiUrl + ApiEndpoints.POST_MESSAGE;
+     const RES= await axios.post(
         apiStr,
         { message: text ,
           userId: sessionUser.user.userId,
-          userNameForDisplay:"",
+          userNameForDisplay:sessionUser.user.userId,
           requestedByUserID:sessionUser.user.userId,
           createdAt:new Date().toISOString()
 
@@ -102,27 +120,38 @@ debugger;
           headers: { "Content-Type": "application/json" },
         }
       );
+          setMessages((prevMessages) => [
+      RES.data,
+  ...prevMessages
+]);
 
-      showMessage(BannerMessages.BROADCAST_SUCCESS, MESSAGE_TYPES.INFO);
+debugger;
+      console.log("api result:",RES);
+      showMessage(
+        `"${RES.data.message}"\n\n${BannerMessages.BROADCAST_SUCCESS}`, MESSAGE_TYPES.INFO
+);
       setText(""); // clear textarea
 
     } catch (error) {
 
-      console.error("Error sending message:", error);
-      showMessage(BannerMessages.SEND_FAIL, MESSAGE_TYPES.ERROR);
+    console.error("Error sending message:", error);
+    showMessage(BannerMessages.SEND_FAIL, MESSAGE_TYPES.ERROR);
+    console.log(error.response.data);
+    console.log(error.response.status);
 
     } finally {
 
       setLoading(false);
       
     }
+    
   };
 
   return (
     <div>
-    <div className="p-4 bg-white shadow rounded-md max-w-xl mx-auto mt-6">
-      <h2 className="text-xl font-semibold mb-3">Send Appreciation Message</h2>
-
+    <div className="p-4 bg-white shadow rounded-md max-w-4xl mx-auto mt-10">
+      <h2 className="text-xl font-semibold mb-3 ">Send Appreciation Message</h2>
+           
       <textarea
         className="border border-gray-300 p-2 w-full rounded-md focus:ring focus:ring-blue-100"
         rows="3"
@@ -143,19 +172,39 @@ debugger;
       </button>
     </div>
    <div className="flex justify-center mt-10">
-      <div className="w-full max-w-3xl bg-white rounded-xl border border-blue-100 shadow-md p-5">
-        <h2 className="text-lg font-semibold mb-4 text-blue-800 border-b-2 border-blue-300 pb-1 text-center">
-          Sent Messages
-        </h2>
+      <div className="w-full max-w-6xl bg-white rounded-xl border border-blue-100 shadow-md p-5"> 
+        
+       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 border-b-2 border-blue-300 pb-2">
 
-        <div className="overflow-x-auto rounded-lg">
-          <table className="min-w-full text-sm text-gray-700 border-collapse">
-            <thead className="bg-blue-50 text-blue-700">
+  {/* Sent Messages Heading */}
+  <h2 className="text-lg font-semibold text-blue-800">
+    Sent Messages
+  </h2>
+
+  {/* Active and Inactive Counts */}
+  <div className="flex gap-3">
+    <span className="bg-green-100 text-green-700 px-3 py-1 rounded-md  text-xs font-semibold">
+      Active: {activeCount}
+    </span>
+
+    <span className="bg-red-100 text-red-700 px-3 py-1 rounded-md  text-xs font-semibold">
+      Expired: {inactiveCount}
+    </span>
+  </div>
+
+</div>
+     
+        <div className="overflow-x-hidden overflow-y-auto max-h-[400px] rounded-lg">
+          <table className="w-full min-w-[1000px] table-fixed text-sm text-gray-700 border-collapse">
+            <thead className="bg-blue-50 text-blue-700 sticky top-0 z-10">
               <tr>
-                <th className="py-2 px-4 text-left font-medium border-b border-blue-100">#</th>
-                <th className="py-2 px-4 text-left font-medium border-b border-blue-100">Message</th>
-                <th className="py-2 px-4 text-left font-medium border-b border-blue-100">Date</th>
-                <th className="py-2 px-4 text-center font-medium border-b border-blue-100">Action</th>
+                <th className="py-2 px-2 w-12 text-center font-medium border-b border-blue-100">#</th>
+                <th className="py-2 px-4 text-left font-medium  border-b border-blue-100  align-middle w-[280px]">Message</th>
+                <th className="py-2 px-4 text-left font-medium border-b border-blue-100 max-w-[550px]"> Created Date</th>
+                <th className="py-2 px-4 text-left font-medium border-b border-blue-100  max-w-[550px]"> Expiry Date</th>
+                <th className="py-2 px-4 text-center font-medium align-middle w-[100px]">Status</th>
+                <th className="py-2 px-4 text-center font-medium border-b border-blue-100 "> Created By</th>
+                <th className="py-2 px-4 w-12 text-center font-medium border-b border-blue-100 w-[100px] ">Action</th>
               </tr>
             </thead>
 
@@ -171,21 +220,26 @@ debugger;
                 </tr>
               ) : (
                 messages.map((msg, index) => (
-                  <tr
-                    key={index}
-                    className="hover:bg-blue-50 transition-colors"
-                  >
-                    <td className="py-2 px-4">{index + 1}</td>
-                    <td className="py-2 px-4">{msg.message}</td>
-                    <td className="py-2 px-4 text-gray-600 text-sm">
-                      {new Date(msg.createdAt).toLocaleString()}
+                  <tr  key={index}  className="hover:bg-blue-50 transition-colors" >
+                    <td className="py-2 px-2 w-12 text-center">{index + 1}</td>
+                    <td  className="py-2 px-4 text-left align-top w-[280px] whitespace-normal break-words">{msg.message}</td>
+                    <td className="py-2 px-4 w-[150px] text-gray-600 text-sm">
+                      {formatDate(msg.createdAt).toLocaleString()}
                     </td>
-                    <td className="py-2 px-4 text-center">
+                    <td className="py-2 px-4 w-[150px]">{formatDate( new Date( new Date(msg.createdAt).getTime() + 24 * 60 * 60 * 1000) )}</td>
+                    <td className="py-2 px-4 text-center align-middle w-[100px]">
+                       <span style={{  backgroundColor: msg.status === "Active" ? "#c7f8df" : "#f5b5b5",
+                        color: msg.status === "Active" ? "#047857" : "#dc2626",
+                        padding: "5px 12px",borderRadius: "5px",fontSize: "12px", fontWeight: "500", display: "inline-block", textAlign:"center" }}>
+                        {msg.status}
+                       </span>
+                    </td>
+                    <td style={{ textAlign: "center" }} className="py-2 px-4">{msg.userNameForDisplay}</td>
+                    <td className="py-2 px-4 w-12 text-center">
                       <button
                         onClick={() => handleDelete(msg)}
-                        className="text-blue-600 hover:text-red-600 transition-colors"
-                        title="Delete message"
-                      >
+                        className="text-red-600 hover:text-red-600 transition-colors"
+                        title="Delete message">
                         <Trash2 size={16} strokeWidth={1.6} />
                       </button>
                     </td>
