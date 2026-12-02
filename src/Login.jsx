@@ -42,14 +42,14 @@ const handleLogin = async (e) => {
       "Connection String to User ...." + APIURL
     );
 
-    console.log("formdata....:", formdata);
+    
 
     const response = await axios.post(APIURL, formdata);
 
-    console.log(
-      "Login response:",
-      response
-    );
+    // console.log(
+    //   "Login response:",
+    //   response
+    // );
 
     // -------------------------------------------------------
     // Save user details
@@ -82,6 +82,8 @@ const handleLogin = async (e) => {
       token: response.data.token,
 
       permissions: response.data.permissions,
+
+      availableContexts: response.data.availableContexts || [],
     };
 
     setUser(authData);
