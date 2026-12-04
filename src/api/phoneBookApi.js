@@ -1,8 +1,11 @@
+import { MessageType } from "@microsoft/signalr";
 import config from "../config";
+
 
 const PHONEBOOK_URL = `${config.apiUrl}/PhoneBook`;
 
 async function request(path, options = {}, baseUrl = PHONEBOOK_URL) {
+  debugger;
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
     headers: {
@@ -16,6 +19,7 @@ async function request(path, options = {}, baseUrl = PHONEBOOK_URL) {
     let responseBody;
     try {
       responseBody = responseText ? JSON.parse(responseText) : null;
+      console.log("Response Body :", responseBody);
     } catch {
       responseBody = null;
     }
@@ -23,7 +27,8 @@ async function request(path, options = {}, baseUrl = PHONEBOOK_URL) {
     const fieldMessages = errors
       ? Object.values(errors).flat().filter(Boolean)
       : [];
-    const message = fieldMessages.join("\n") ||
+    const message =
+      fieldMessages.join("\n") ||
       responseBody?.detail ||
       responseBody?.message ||
       responseText ||
@@ -43,14 +48,25 @@ const authenticatedHeaders = (token) => {
   return { Authorization: `Bearer ${token}` };
 };
 
-export function getPhoneBookContacts({ search, letter, page = 1, pageSize = 100 }, signal) {
-  const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+export function getPhoneBookContacts(
+  { search, letter, page = 1, pageSize = 100 },
+  signal,
+) {
+  debugger;
+  const query = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+  console.log("Phone book contacts : ", query);
   if (search?.trim()) query.set("search", search.trim());
   if (letter) query.set("letter", letter);
+  // console.log("Request details:", request);
   return request(`?${query}`, { signal });
 }
 
 export function getPhoneBookContactGrid(leadId, signal) {
+  // debugger;
+  console.log("Phone book contacts : ");
   return request(`/${encodeURIComponent(leadId)}/contacts`, { signal });
 }
 
@@ -62,6 +78,7 @@ export function createPhoneBookContact(contact) {
 }
 
 export function savePhoneBookContactGrid(leadId, contact) {
+  debugger;
   return request(`/${encodeURIComponent(leadId)}/contacts`, {
     method: "PUT",
     body: JSON.stringify(contact),
@@ -97,7 +114,8 @@ export function getPhoneBookEmergencyContactRelations(token, signal) {
 }
 
 export async function getPhoneBookBranches(token, signal) {
-  if (!token) throw new Error("User authentication is required to load branches.");
+  if (!token)
+    throw new Error("User authentication is required to load branches.");
 
   const response = await fetch(`${config.apiUrl}/Users/GetBranchList`, {
     signal,
@@ -121,14 +139,17 @@ export async function getPhoneBookCountries(signal) {
   );
   if (!response.ok) {
     const message = await response.text();
-    throw new Error(message || `Unable to load countries (${response.status}).`);
+    throw new Error(
+      message || `Unable to load countries (${response.status}).`,
+    );
   }
 
   return response.json();
 }
 
 export async function getPhoneBookCustomerTypes(token, signal) {
-  if (!token) throw new Error("User authentication is required to load customer types.");
+  if (!token)
+    throw new Error("User authentication is required to load customer types.");
 
   const response = await fetch(
     `${config.apiUrl}/MasterData/GetCustomerTypeList`,
@@ -139,11 +160,69 @@ export async function getPhoneBookCustomerTypes(token, signal) {
   );
   if (!response.ok) {
     const message = await response.text();
-    throw new Error(message || `Unable to load customer types (${response.status}).`);
+    throw new Error(
+      message || `Unable to load customer types (${response.status}).`,
+    );
   }
 
   return response.json();
 }
+
+export async function getPhoneBookMaritalStatus(token, signal) {
+  if (!token)
+    throw new Error("User authentication is required to load Marital status.");
+  
+  try {
+    debugger;
+    const response = await fetch(
+      `${config.apiUrl}/MasterData/GetMaritalStatusList`,
+      {
+        signal,
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(
+        message || `Unable to load marital status (${response.status}).`,
+      );
+    }
+
+    return response.json();
+  } catch (error) {
+    console.error("Error while Fetching Marital Status", error);
+  }
+}
+
+//fetch company details 
+export async function getPhoneBookCompanyType(token, signal) {
+  if (!token)
+    throw new Error("User authentication is required to load Company Type.");
+  
+  try {
+    debugger;
+    const response = await fetch(
+      `${config.apiUrl}/MasterData/GetCompanyTypeList`,
+      {
+        signal,
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    );
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(
+        message || `Unable to load company type  (${response.status}).`,
+      );
+    }
+
+    return response.json();
+  } catch (error) {
+    console.error("Error while Fetching Company Type", error);
+  }
+}
+
+
+
 
 export function findPhoneBookMatches(phone, countryCode, excludeLeadId) {
   const query = new URLSearchParams({ phone, countryCode });

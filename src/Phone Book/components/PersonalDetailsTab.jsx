@@ -1,10 +1,21 @@
-import React from "react";
+import React, { useState } from "react";
 import { Field, SelectInput, SectionTitle, TextInput } from "./PhoneBookFields";
+import config from "../../config";
 
 export default function PersonalDetailsTab(props) {
+  // const getCustomerTypeListEndPoint = config.apiUrl + '/MasterData/GetCustomerTypeList';
+  // const[customerType, setCustomerType] = useState([]);
+  debugger;
   const {
     form, setValue, setCompanyDetail, handlePhotoUpload, inputClass,
     branches = [], branchLoadError = "", cityAreas = {},
+    customerTypes = [],
+    maritalStatus =[],
+    companyType =[],
+    companyTypeLoadError="",
+    customerTypeLoadError = "",
+    maritalStatusLoadError,
+    
     getFieldError = () => "",
   } = props;
 
@@ -16,6 +27,7 @@ export default function PersonalDetailsTab(props) {
       className: message ? "phonebook-personal-field-invalid" : "",
     };
   };
+
   const renderFieldError = (field) => {
     const message = getFieldError(field);
     return message ? (
@@ -26,221 +38,227 @@ export default function PersonalDetailsTab(props) {
   };
 
   return (
-                <>
-                  <section>
-                    <SectionTitle>
-                      Personal details <span className="text-red-500">*</span>
-                    </SectionTitle>
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-                      <Field label="Prefix *" className="xl:col-span-1">
-                        <SelectInput
-                          aria-required="true"
-                          {...fieldErrorProps("prefix")}
-                          value={form.prefix || ""}
-                          onChange={(e) => setValue("prefix", e.target.value)}
-                        >
-                          <option value="">Select prefix</option>
-                          {form.prefix && !["Mr.", "Mrs.", "Ms.", "Dr.", "Prof."].includes(form.prefix) && (
-                            <option value={form.prefix}>{form.prefix}</option>
-                          )}
-                          {[
-                            "Mr.",
-                            "Mrs.",
-                            "Ms.",
-                            "Dr.",
-                            "Prof.",
-                          ].map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
-                        </SelectInput>
-                        {renderFieldError("prefix")}
-                      </Field>
-                      <Field label="First name *">
-                        <TextInput
-                          aria-required="true"
-                          {...fieldErrorProps("firstName")}
-                          value={form.firstName}
-                          onChange={(e) =>
-                            setValue("firstName", e.target.value)
-                          }
-                          placeholder="e.g. Anita"
-                          autoFocus
-                        />
-                        {renderFieldError("firstName")}
-                      </Field>
-                      <Field label="Middle name">
-                        <TextInput
-                          aria-required="true"
-                          value={form.middleName || ""}
-                          onChange={(e) =>
-                            setValue("middleName", e.target.value)
-                          }
-                          placeholder="e.g. Kumar"
-                        />
-                      </Field>
-                      <Field label="Last name *">
-                        <TextInput
-                          aria-required="true"
-                          {...fieldErrorProps("lastName")}
-                          value={form.lastName}
-                          onChange={(e) => setValue("lastName", e.target.value)}
-                          placeholder="e.g. Patil"
-                        />
-                        {renderFieldError("lastName")}
-                      </Field>
-                      <Field label="Gender *">
-                        <SelectInput
-                          aria-required="true"
-                          {...fieldErrorProps("gender")}
-                          value={form.gender || ""}
-                          onChange={(e) => setValue("gender", e.target.value)}
-                        >
-                          <option value="">Select gender</option>
-                          {[
-                            "Female",
-                            "Male",
-                          ].map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
-                        </SelectInput>
-                        {renderFieldError("gender")}
-                      </Field>
-                      <Field label="Date of birth">
-                        <TextInput
-                          type="date"
-                          value={form.dateOfBirth || ""}
-                          onChange={(e) =>
-                            setValue("dateOfBirth", e.target.value)
-                          }
-                          max={new Date().toISOString().slice(0, 10)}
-                        />
-                      </Field>
-                      <Field label="Customer home branch *">
-                        <SelectInput
-                          aria-required="true"
-                          {...fieldErrorProps("homeBranchId")}
-                          value={form.homeBranchId ?? ""}
-                          onChange={(e) =>
-                            setValue("homeBranchId", e.target.value)
-                          }
-                        >
-                          <option value="">
-                            {branches.length ? "Select branch" : "Loading branches…"}
-                          </option>
-                          {branches.map((branch) => (
-                            <option key={branch.id} value={branch.id}>
-                              {branch.branch}
-                            </option>
-                          ))}
-                        </SelectInput>
-                        {branchLoadError && (
-                          <span role="alert" className="mt-1 block text-xs text-red-600">
-                            {branchLoadError}
-                          </span>
-                        )}
-                        {renderFieldError("homeBranchId")}
-                      </Field>
-                      <Field label="City">
-                        <SelectInput
-                          value={form.city || ""}
-                          onChange={(e) => {
-                            setValue("city", e.target.value);
-                            setValue("area", "");
-                          }}
-                        >
-                          <option value="">Select city</option>
-                          {form.city && !cityAreas[form.city] && (
-                            <option value={form.city}>{form.city}</option>
-                          )}
-                          {Object.keys(cityAreas).map((city) => (
-                            <option key={city} value={city}>{city}</option>
-                          ))}
-                        </SelectInput>
-                      </Field>
-                      <Field label="Area">
-                        <SelectInput
-                          value={form.area || ""}
-                          disabled={!form.city}
-                          onChange={(e) => setValue("area", e.target.value)}
-                        >
-                          <option value="">Select area</option>
-                          {form.area && !cityAreas[form.city]?.includes(form.area) && (
-                            <option value={form.area}>{form.area}</option>
-                          )}
-                          {(cityAreas[form.city] || []).map((area) => (
-                            <option key={area} value={area}>{area}</option>
-                          ))}
-                        </SelectInput>
-                      </Field>
-                      <Field label="Marital status">
-                        <SelectInput
-                          value={form.maritalStatus || ""}
-                          onChange={(e) =>
-                            setValue("maritalStatus", e.target.value)
-                          }
-                        >
-                          <option value="">Select status</option>
-                          {[
-                            "Single",
-                            "Married",
-                            "Divorced",
-                            "Widowed",
-                            "Separated",
-                            "Prefer not to say",
-                          ].map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
-                        </SelectInput>
-                      </Field>
-                      <Field label="Company">
-                        <TextInput
-                          value={form.company}
-                          onChange={(e) => setValue("company", e.target.value)}
-                          placeholder="Company name"
-                        />
-                      </Field>
-                      <Field label="Job title / Designation">
-                        <TextInput
-                          value={form.designation}
-                          onChange={(e) =>
-                            setValue("designation", e.target.value)
-                          }
-                          placeholder="e.g. Sales Manager"
-                        />
-                      </Field>
-                      <Field label="Industry">
-                        <TextInput
-                          value={form.industry || ""}
-                          onChange={(e) => setValue("industry", e.target.value)}
-                          placeholder="e.g. IT, Travel, Manufacturing"
-                        />
-                      </Field>
-                      <Field label="Department">
-                        <TextInput
-                          value={form.department || ""}
-                          onChange={(e) =>
-                            setValue("department", e.target.value)
-                          }
-                          placeholder="e.g. HR, Sales, Operations"
-                        />
-                      </Field>
-                      <Field label="Customer since">
-                        <TextInput
-                          type="date"
-                          value={form.customerSince || ""}
-                          onChange={(e) =>
-                            setValue("customerSince", e.target.value)
-                          }
-                        />
-                      </Field>
-                      <Field label="Source">
-                        <TextInput
-                          value={form.source || ""}
-                          onChange={(e) => setValue("source", e.target.value)}
-                          placeholder="e.g. Referral"
-                        />
-                      </Field>
-                      {/* <Field label="Assigned agent">
+    <>
+      <section>
+        <SectionTitle>
+          Personal details <span className="text-red-500">*</span>
+        </SectionTitle>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <Field label="Prefix *" className="xl:col-span-1">
+            <SelectInput
+              aria-required="true"
+              {...fieldErrorProps("prefix")}
+              value={form.prefix || ""}
+              onChange={(e) => setValue("prefix", e.target.value)}
+            >
+              <option value="">Select prefix</option>
+              {form.prefix && !["Mr.", "Mrs.", "Ms.", "Dr.", "Prof."].includes(form.prefix) && (
+                <option value={form.prefix}>{form.prefix}</option>
+              )}
+              {[
+                "Mr.",
+                "Mrs.",
+                "Ms.",
+                "Dr.",
+                "Prof.",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </SelectInput>
+            {renderFieldError("prefix")}
+          </Field>
+          <Field label="First name *">
+            <TextInput
+              aria-required="true"
+              {...fieldErrorProps("firstName")}
+              value={form.firstName}
+              onChange={(e) =>
+                setValue("firstName", e.target.value)
+              }
+              placeholder="e.g. Anita"
+              autoFocus
+            />
+            {renderFieldError("firstName")}
+          </Field>
+          <Field label="Middle name">
+            <TextInput
+              aria-required="true"
+              value={form.middleName || ""}
+              onChange={(e) =>
+                setValue("middleName", e.target.value)
+              }
+              placeholder="e.g. Kumar"
+            />
+          </Field>
+          <Field label="Last name *">
+            <TextInput
+              aria-required="true"
+              {...fieldErrorProps("lastName")}
+              value={form.lastName}
+              onChange={(e) => setValue("lastName", e.target.value)}
+              placeholder="e.g. Patil"
+            />
+            {renderFieldError("lastName")}
+          </Field>
+          <Field label="Gender *">
+            <SelectInput
+              aria-required="true"
+              {...fieldErrorProps("gender")}
+              value={form.gender || ""}
+              onChange={(e) => setValue("gender", e.target.value)}
+            >
+              <option value="">Select gender</option>
+              {[
+                "Female",
+                "Male",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </SelectInput>
+            {renderFieldError("gender")}
+          </Field>
+          <Field label="Date of birth">
+            <TextInput
+              type="date"
+              value={form.dateOfBirth || ""}
+              onChange={(e) =>
+                setValue("dateOfBirth", e.target.value)
+              }
+              max={new Date().toISOString().slice(0, 10)}
+            />
+          </Field>
+          <Field label="Customer home branch *">
+            <SelectInput
+              aria-required="true"
+              {...fieldErrorProps("homeBranchId")}
+              value={form.homeBranchId ?? ""}
+              onChange={(e) =>
+                setValue("homeBranchId", e.target.value)
+              }
+            >
+              <option value="">
+                {branches.length ? "Select branch" : "Loading branches…"}
+              </option>
+              {branches.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.branch}
+                </option>
+              ))}
+            </SelectInput>
+            {branchLoadError && (
+              <span role="alert" className="mt-1 block text-xs text-red-600">
+                {branchLoadError}
+              </span>
+            )}
+            {renderFieldError("homeBranchId")}
+          </Field>
+          <Field label="City">
+            <SelectInput
+              value={form.city || ""}
+              onChange={(e) => {
+                setValue("city", e.target.value);
+                setValue("area", "");
+              }}
+            >
+              <option value="">Select city</option>
+              {form.city && !cityAreas[form.city] && (
+                <option value={form.city}>{form.city}</option>
+              )}
+              {Object.keys(cityAreas).map((city) => (
+                <option key={city} value={city}>{city}</option>
+              ))}
+            </SelectInput>
+          </Field>
+          <Field label="Area">
+            <SelectInput
+              value={form.area || ""}
+              disabled={!form.city}
+              onChange={(e) => setValue("area", e.target.value)}
+            >
+              <option value="">Select area</option>
+              {form.area && !cityAreas[form.city]?.includes(form.area) && (
+                <option value={form.area}>{form.area}</option>
+              )}
+              {(cityAreas[form.city] || []).map((area) => (
+                <option key={area} value={area}>{area}</option>
+              ))}
+            </SelectInput>
+          </Field>
+          <Field label="Marital status">
+            <SelectInput
+              value={form.maritalStatus || ""}
+              onChange={(e) =>
+                setValue("maritalStatus", e.target.value)
+              }
+            >
+              <option value="">Select status</option>
+              {/* {[
+                "Single",
+                "Married",
+                "Divorced",
+                "Widowed",
+                "Separated",
+                "Prefer not to say",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))} */}
+              {maritalStatus.map((marStat) => (
+              <option key={marStat.id} value={marStat.id}>
+                {marStat.maritalStatusName}
+              </option>
+              ))}
+
+            </SelectInput>
+          </Field>
+          <Field label="Company">
+            <TextInput
+              value={form.company}
+              onChange={(e) => setValue("company", e.target.value)}
+              placeholder="Company name"
+            />
+          </Field>
+          <Field label="Job title / Designation">
+            <TextInput
+              value={form.designation}
+              onChange={(e) =>
+                setValue("designation", e.target.value)
+              }
+              placeholder="e.g. Sales Manager"
+            />
+          </Field>
+          <Field label="Industry">
+            <TextInput
+              value={form.industry || ""}
+              onChange={(e) => setValue("industry", e.target.value)}
+              placeholder="e.g. IT, Travel, Manufacturing"
+            />
+          </Field>
+          <Field label="Department">
+            <TextInput
+              value={form.department || ""}
+              onChange={(e) =>
+                setValue("department", e.target.value)
+              }
+              placeholder="e.g. HR, Sales, Operations"
+            />
+          </Field>
+          <Field label="Customer since">
+            <TextInput
+              type="date"
+              value={form.customerSince || ""}
+              onChange={(e) =>
+                setValue("customerSince", e.target.value)
+              }
+            />
+          </Field>
+          <Field label="Source">
+            <TextInput
+              value={form.source || ""}
+              onChange={(e) => setValue("source", e.target.value)}
+              placeholder="e.g. Referral"
+            />
+          </Field>
+          {/* <Field label="Assigned agent">
                         <TextInput
                           value={form.assignedAgent || ""}
                           onChange={(e) =>
@@ -249,34 +267,43 @@ export default function PersonalDetailsTab(props) {
                           placeholder="Agent name"
                         />
                       </Field> */}
-                      <Field label="User / Customer ID">
-                        <TextInput
-                          value={form.userId || ""}
-                          onChange={(e) => setValue("userId", e.target.value)}
-                          placeholder="Internal customer ID"
-                        />
-                      </Field>
-                      <Field label="Customer category">
-                        <SelectInput
-                          value={form.category}
-                          onChange={(e) => setValue("category", e.target.value)}
-                        >
-                          {[
-                            "Customer",
-                            "VIP",
-                            "VVIP",
-                            "Holiday",
-                            "Visa",
-                            "Air ticket",
-                            "Corporate",
-                            "Supplier",
-                            "Other",
-                          ].map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
-                        </SelectInput>
-                      </Field>
-                      {/* <Field label="Priority">
+          <Field label="User / Customer ID">
+            <TextInput
+              value={form.userId || ""}
+              onChange={(e) => setValue("userId", e.target.value)}
+              placeholder="Internal customer ID"
+            />
+          </Field>
+          <Field label="Customer category">
+            <SelectInput
+              value={form.customerType ?? ""}
+              onChange={(e) => setValue("customerType", e.target.value)}
+            >
+              {/* {[
+                "Customer",
+                "VIP",
+                "VVIP",
+                "Holiday",
+                "Visa",
+                "Air ticket",
+                "Corporate",
+                "Supplier",
+                "Other",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))} */}
+              <option value="">Select Customer Type</option>
+
+              {customerTypes.map((custType) =>(
+                <option 
+                  key={custType.id} value={custType.id}
+                >
+                  {custType.customerType}
+                </option> 
+              ))}
+            </SelectInput>
+          </Field>
+          {/* <Field label="Priority">
                         <SelectInput
                           value={form.priority}
                           onChange={(e) => setValue("priority", e.target.value)}
@@ -286,8 +313,8 @@ export default function PersonalDetailsTab(props) {
                           ))}
                         </SelectInput>
                       </Field> */}
-                    </div>
-                    {/* <div className="mt-4 rounded-xl border border-slate-200 p-4">
+        </div>
+        {/* <div className="mt-4 rounded-xl border border-slate-200 p-4">
                       <label className="flex items-start gap-3 text-sm text-slate-700">
                         <input
                           type="checkbox"
@@ -306,10 +333,11 @@ export default function PersonalDetailsTab(props) {
                         </span>
                       </label>
                     </div> */}
-                  </section>
-                  {/* <section>
+      </section>
+      <section>
                     <SectionTitle>
-                      Company details{" "}
+                      {/* Company details{" "} */}
+                      Business Ownership Details{" "}
                       <span className="font-normal text-slate-400">
                         (optional)
                       </span>
@@ -318,11 +346,12 @@ export default function PersonalDetailsTab(props) {
                       <Field label="Company name">
                         <TextInput
                           value={
-                            form.companyDetails?.legalName || form.company || ""
+                            form.companyDetails?.companyName || ""
+                            // || form.company ||
                           }
                           onChange={(e) => {
-                            setCompanyDetail("legalName", e.target.value);
-                            setValue("company", e.target.value);
+                            setCompanyDetail("companyName", e.target.value);
+                            setValue("companyName", e.target.value);
                           }}
                           placeholder="Company / registered name"
                         />
@@ -370,7 +399,7 @@ export default function PersonalDetailsTab(props) {
                           }
                         >
                           <option value="">Select company type</option>
-                          {[
+                          {/* {[
                             "Proprietorship",
                             "Partnership",
                             "LLP",
@@ -380,7 +409,14 @@ export default function PersonalDetailsTab(props) {
                             "Other",
                           ].map((x) => (
                             <option key={x}>{x}</option>
-                          ))}
+                          ))} */}
+                        
+                      {companyType.map((comType) => (
+                      <option key={comType.id} value={comType.id}>
+                        {comType.companyTypeName}
+                      </option>
+                      ))}
+
                         </SelectInput>
                       </Field>
                       <Field label="Company email">
@@ -412,7 +448,7 @@ export default function PersonalDetailsTab(props) {
                         />
                       </Field>
                     </div>
-                    <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    {/* <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
                       <div>
                         <span className="mb-1.5 block text-sm font-medium text-slate-600">
                           Profile photo
@@ -451,9 +487,9 @@ export default function PersonalDetailsTab(props) {
                           </div>
                         </div>
                       </div>
-                    </div>
+                    </div> */}
                   </section>
-                  <section>
+                  {/* <section>
                     <SectionTitle>Notes</SectionTitle>
                     <Field label="Additional notes">
                       <textarea
@@ -465,6 +501,6 @@ export default function PersonalDetailsTab(props) {
                       />
                     </Field>
                   </section> */}
-                </>
+    </>
   );
 }

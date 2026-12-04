@@ -46,6 +46,7 @@ import AnalyticsBoardWrapper from './MyTeamAnalyticsBoard/AnalyticsBoardWrapper'
 import NotificationConfiguration from './NotificationConfigurationsScreens/NotificationConfiguration';
 import AddressManager from './AddressManager';
 import PhoneBook from './PhoneBook';
+import PhoneBookRevamp from './Phone Book/PhoneBookRevamp';
 
 const BYPASS_CONTEXT_WRAPPER = true;
 
@@ -497,7 +498,7 @@ export default function App() {
                   <Route
                     path='/PhoneBook'
                     // element={<AddressManager />}
-                     element={<PhoneBook />}
+                     element={<PhoneBookRevamp />}
                   />
 
 

@@ -5,6 +5,19 @@ export const normalizePhoneDigits = (value) => {
   return digits || null;
 };
 
+export function isSamePhonePair(match, phone, countryCode) {
+  const normalizedPhone = normalizePhoneDigits(phone);
+  const normalizedCountryCode = normalizePhoneDigits(countryCode);
+  if (!normalizedPhone || !normalizedCountryCode) return false;
+
+  return (
+    normalizePhoneDigits(match?.mobileNo ?? match?.MobileNo ?? match?.phone) ===
+      normalizedPhone &&
+    normalizePhoneDigits(match?.countryCode ?? match?.CountryCode) ===
+      normalizedCountryCode
+  );
+}
+
 export function validatePhonePair(
   countryCode,
   phone,
