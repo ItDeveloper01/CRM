@@ -235,7 +235,7 @@ useEffect(() => {
 
 const loadVehicles = async () => {
   try {
-    const token = localStorage.getItem("token");
+    const token = sessionStorage.getItem("token");
     let apiString = config.apiUrl + `/MasterData/GetHolidayTransportVehicleTypeMasterList`;
     const response = await axios.get(
      apiString,

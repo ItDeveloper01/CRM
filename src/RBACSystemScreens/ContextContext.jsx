@@ -78,7 +78,7 @@ export const ContextProvider = ({ children }) => {
       setContextLoading(true);
 
       const loggedInUser = JSON.parse(
-        localStorage.getItem("loggedInUser") || "{}"
+        sessionStorage.getItem("loggedInUser") || "{}"
       );
 
       console.log(
@@ -211,7 +211,7 @@ export const ContextProvider = ({ children }) => {
 
         setMenuRef.current?.([]);
 
-        localStorage.setItem(
+        sessionStorage.setItem(
           "menu",
           JSON.stringify([])
         );
@@ -228,7 +228,7 @@ export const ContextProvider = ({ children }) => {
         setContextLoading(true);
 
         const loggedInUser = JSON.parse(
-          localStorage.getItem("loggedInUser") || "{}"
+          sessionStorage.getItem("loggedInUser") || "{}"
         );
 
         const token = loggedInUser?.token;
@@ -407,13 +407,13 @@ export const ContextProvider = ({ children }) => {
         // Save menu locally
         // -----------------------------------------------------
 
-        localStorage.setItem(
+        sessionStorage.setItem(
           "menu",
           JSON.stringify(menus)
         );
 
         console.log(
-          "💾 [CONTEXT-2] Menu saved to localStorage"
+          "💾 [CONTEXT-2] Menu saved to sessionStorage"
         );
 
         console.log(
@@ -437,7 +437,7 @@ export const ContextProvider = ({ children }) => {
           setMenuRef.current([]);
         }
 
-        localStorage.setItem(
+        sessionStorage.setItem(
           "menu",
           JSON.stringify([])
         );
@@ -481,7 +481,7 @@ export const ContextProvider = ({ children }) => {
 
       setCurrentContext(context);
 
-      localStorage.setItem(
+      sessionStorage.setItem(
         "currentContext",
         JSON.stringify(context)
       );
@@ -540,7 +540,7 @@ export const ContextProvider = ({ children }) => {
 
       try {
         savedContext = JSON.parse(
-          localStorage.getItem(
+          sessionStorage.getItem(
             "currentContext"
           ) || "null"
         );
@@ -617,7 +617,7 @@ export const ContextProvider = ({ children }) => {
         defaultContext
       );
 
-      localStorage.setItem(
+      sessionStorage.setItem(
         "currentContext",
         JSON.stringify(
           defaultContext

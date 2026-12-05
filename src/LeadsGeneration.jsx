@@ -173,7 +173,7 @@ export default function LeadsGeneration({ lead, onClose,onSaveSuccess, mode, vie
   useEffect(() => {
 
     //**************************  Fecth Current User    *********************///////////////
-    const loggedInUser = localStorage.getItem("loggedInUser");
+    const loggedInUser = sessionStorage.getItem("loggedInUser");
     if (loggedInUser) {
       setCurrentUser(JSON.parse(loggedInUser)); // if stored as object
       console.log("Loggend IN user in Lead generation..", loggedInUser);

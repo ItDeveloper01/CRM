@@ -47,6 +47,8 @@ import NotificationConfiguration from './NotificationConfigurationsScreens/Notif
 import AddressManager from './AddressManager';
 import PhoneBook from './PhoneBook';
 import PhoneBookRevamp from './Phone Book/PhoneBookRevamp';
+import SessionExpiryGuard from './SessionExpiryGuard';
+
 
 const BYPASS_CONTEXT_WRAPPER = true;
 
@@ -259,6 +261,9 @@ export default function App() {
   return (
 
     <NotificationProvider>
+
+      {/* Session expiry warning + re-login popup (keeps form data) */}
+      {user?.isLoggedIn && <SessionExpiryGuard />}
 
       {/* =====================================================
           Router

@@ -55,7 +55,7 @@ const handleLogin = async (e) => {
     // Save user details
     // -------------------------------------------------------
 
-    localStorage.setItem(
+    sessionStorage.setItem(
       "loggedInUser",
       JSON.stringify(response.data)
     );
@@ -90,7 +90,7 @@ const handleLogin = async (e) => {
 
     setMenu(loginMenu);
 
-    localStorage.setItem(
+    sessionStorage.setItem(
       "menu",
       JSON.stringify(loginMenu)
     );
