@@ -126,7 +126,7 @@ export default function UserDashboardTemp() {
 
 debugger;
 
-const storedUser = localStorage.getItem("loggedInUser");
+const storedUser = sessionStorage.getItem("loggedInUser");
 
 if (storedUser) {
   const userObj = JSON.parse(storedUser); // convert string -> object
@@ -148,7 +148,7 @@ console.log("Session User.....",sessionUser);
 //   }
 // });
 
-const loggedInUser = JSON.parse(localStorage.getItem("loggedInUser"));
+const loggedInUser = JSON.parse(sessionStorage.getItem("loggedInUser"));
 //const token='';
 if (loggedInUser && loggedInUser.token) {
    //token = sessionUser.token;
