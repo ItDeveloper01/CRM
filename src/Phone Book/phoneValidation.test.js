@@ -1,5 +1,6 @@
 import {
   MAX_EMERGENCY_CONTACTS,
+  isSamePhonePair,
   normalizePhoneDigits,
   validateEmergencyContactRows,
   validatePhonePair,
@@ -23,6 +24,15 @@ describe("phone country-code validation", () => {
       countryCode: null,
       phone: null,
     });
+  });
+
+  test("requires both normalized phone digits and country code to match", () => {
+    const match = { mobileNo: "(555) 123-4567", countryCode: "+1" };
+    expect(isSamePhonePair(match, "5551234567", "+1")).toBe(true);
+    expect(isSamePhonePair(match, "5551234567", "+44")).toBe(false);
+    expect(isSamePhonePair({ mobileNo: "5551234567" }, "5551234567", "+1")).toBe(
+      false,
+    );
   });
 
   test("applies the India and international number rules", () => {

@@ -340,7 +340,7 @@ return (
             <select
               value={paxDetailsObj.roomType}
               onChange={(e) =>
-                updateField("roomType", Number(e.target.value) || 0)
+                updateField("roomType", Number(e.target.value) || null)
               }
               className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-xs shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
             >
@@ -363,7 +363,7 @@ return (
             <select
               value={paxDetailsObj.hotelType}
               onChange={(e) =>
-                updateField("hotelType", Number(e.target.value) || 0)
+                updateField("hotelType", Number(e.target.value) || null)
               }
               className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-xs shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
             >
