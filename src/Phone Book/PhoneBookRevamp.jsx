@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import PersonalDetailsTab from "./components/PersonalDetailsTab";
 import ContactMethodsTab from "./components/ContactMethodsTab";
 import FamilyDetailsTab from "./components/FamilyDetailsTab";
@@ -7,6 +7,7 @@ import AddressDetailsTab from "./components/AddressDetailsTab";
 import { useGetSessionUser } from "../SessionContext";
 import { useMessageBox } from "../Notification";
 import { MESSAGE_TYPES } from "../Constants";
+import MessageBox from "../MessageBox";
 import {
   createPhoneBookContact,
   getPhoneBookBranches,
@@ -19,9 +20,12 @@ import {
   findPhoneBookMatches,
   savePhoneBookContactGrid,
   savePhoneBookEmergencyContacts,
+  getPhoneBookMaritalStatus,
+  getPhoneBookCompanyType
 } from "../api/phoneBookApi";
 import {
   MAX_EMERGENCY_CONTACTS,
+  isSamePhonePair,
   normalizePhoneDigits,
   validateEmergencyContactRows,
   validatePhonePair,
@@ -78,9 +82,11 @@ export const DEFAULT_PHONEBOOK_PERMISSIONS = Object.freeze({
 const PHONEBOOK_TAB_DEFINITIONS = [
   { key: "details", label: "Personal details" },
   { key: "contact", label: "Phones & emails" },
-  { key: "family", label: "Family & relations" },
-  { key: "address", label: "Addresses" },
-  { key: "travel", label: "Passport & travel" },
+
+  //Uncomment If Required 
+  // { key: "family", label: "Family & relations" },
+  // { key: "address", label: "Addresses" },
+  // { key: "travel", label: "Passport & travel" },
 ];
 
 const phoneBookCityAreas = {
@@ -101,6 +107,48 @@ const createBlankEmergencyContact = () => ({
   relationName: null,
   profession: "",
 });
+
+//helper for company details 
+const blankCompanyDetails = () => ({
+  companyName: "",
+  legalName: "",
+  gstNumber: "",
+  panNumber: "",
+  companyEmail: "",
+  companyPhone: "",
+  website: "",
+  companyType: "",
+});
+
+const normalizeCompanyDetails = (value) => {
+  if (Array.isArray(value)) {
+    return { ...blankCompanyDetails(), ...(value[0] || {}) };
+  }
+  const { 0: nested, ...flat } = value || {};
+  return { ...blankCompanyDetails(), ...(nested || {}), ...flat };
+};
+
+// const buildCompanyDetailsPayload = (contact) => {
+//   const details = normalizeCompanyDetails(contact.companyDetails);
+//   Object.keys(blankCompanyDetails()).forEach((key) => {
+//     details[key] = String(details[key] ?? "").trim();
+//   });
+//   details.companyName = details.companyName || (contact.company || "").trim();
+
+//   const hasValue = Object.keys(blankCompanyDetails()).some((key) => details[key]);
+//   return hasValue ? [details] : [];
+// };
+
+const buildCompanyDetailsPayload = (contact) => {
+  const details = normalizeCompanyDetails(contact.companyDetails);
+  Object.keys(blankCompanyDetails()).forEach((key) => {
+    details[key] = String(details[key] ?? "").trim();
+  });
+
+  const hasValue = Object.keys(blankCompanyDetails()).some((key) => details[key]);
+  return hasValue ? [details] : [];
+};
+
 
 const emptyContact = {
   id: "",
@@ -130,15 +178,21 @@ const emptyContact = {
   documents: [],
   photo: "",
   isOwnCompany: false,
-  companyDetails: {
-    legalName: "",
-    gstNumber: "",
-    panNumber: "",
-    companyEmail: "",
-    companyPhone: "",
-    website: "",
-    companyType: "",
-  },
+//   companyDetails: 
+//   [
+//     {
+//     companyName: "",
+//     legalName: "",
+//     gstNumber: "",
+//     panNumber: "",
+//     companyEmail: "",
+//     companyPhone: "",
+//     website: "",
+//     companyType: "",
+//   }
+// ],
+companyDetails: blankCompanyDetails(),
+
   passport: {
     passportNumber: "",
     nationality: "Indian",
@@ -242,7 +296,8 @@ const mapLeadToContact = (lead, cachedContacts = []) => {
     firstName: lead.firstName || "",
     middleName: lead.middleName || "",
     lastName: lead.lastName || "",
-    gender: lead.gender || "",
+    // gender: lead.gender || "",
+    gender: (lead.gender ?? "").trim(),
     dateOfBirth: lead.birthDate || cached?.dateOfBirth || "",
     homeBranchId: lead.homeBranchId ?? cached?.homeBranchId ?? "",
     customerType: lead.customerType ?? "",
@@ -251,8 +306,12 @@ const mapLeadToContact = (lead, cachedContacts = []) => {
     industry: lead.industry || "",
     department: lead.department || "",
     customerSince: lead.customerSince || "",
+    maritalStatus: lead.maritalStatus ?? "",
     city: lead.city || cached?.city || "",
     area: lead.area || cached?.area || "",
+    companyDetails: normalizeCompanyDetails(
+      lead.companyDetails ?? cached?.companyDetails,
+    ),
     phones: [{
       type: "Primary",
       number: lead.phone || "",
@@ -336,6 +395,8 @@ const phoneBookWorkbookRow = (
   branches,
   customerTypes,
   relationships,
+  maritalStatuses = [],
+  companyTypes = [],
 ) => {
   const branch = branches.find(
     (item) => String(item.id ?? item.Id) === String(contact.homeBranchId),
@@ -343,6 +404,38 @@ const phoneBookWorkbookRow = (
   const customerType = customerTypes.find(
     (item) => String(item.id ?? item.Id) === String(contact.customerType),
   );
+
+  // const maritalStatus = maritalStatus.find(
+  //   (item) => String(item.id ?? item.Id) === String(contact.maritalStatus),
+  // );
+  const maritalStatusItem = maritalStatuses.find(
+    (item) => String(item.id ?? item.Id) === String(contact.maritalStatus),
+  );
+  const companyTypeValue = contact.companyDetails?.companyType;
+  const companyTypeItem = companyTypes.find((item) => {
+    const id = item.id ?? item.Id;
+    const name =
+      item.companyTypeName ??
+      item.CompanyTypeName ??
+      item.companyType ??
+      item.CompanyType ??
+      item.name ??
+      item.Name;
+    return (
+      String(id) === String(companyTypeValue) ||
+      String(name || "").trim().toLowerCase() ===
+        String(companyTypeValue || "").trim().toLowerCase()
+    );
+  });
+  const companyTypeName =
+    companyTypeItem?.companyTypeName ??
+    companyTypeItem?.CompanyTypeName ??
+    companyTypeItem?.companyType ??
+    companyTypeItem?.CompanyType ??
+    companyTypeItem?.name ??
+    companyTypeItem?.Name ??
+    "";
+
   const row = {
     Prefix: contact.prefix || "",
     "First name": contact.firstName || "",
@@ -360,10 +453,27 @@ const phoneBookWorkbookRow = (
     "Customer since": contact.customerSince || "",
     City: contact.city || "",
     Area: contact.area || "",
-    "Marital status": contact.maritalStatus || "",
+    // "Marital status": contact.maritalStatus || "",
+    // "Marital status": maritalStatus?.maritalStatus || maritalStatus.MaritalStatus || "",
+    //Pass the maritalStatusName(This is coulmn name of name column) column name so it will show name in th place of if of specified id
+    "Marital status":
+      maritalStatusItem?.maritalStatusName ??
+      maritalStatusItem?.MaritalStatusName ??
+      maritalStatusItem?.maritalStatus ??
+      maritalStatusItem?.MaritalStatus ??
+      "",
+    // || maritalStatusItem?.maritalStatus
     Source: contact.source || "",
     "Customer ID": contact.userId || "",
     Category: contact.category || "",
+    "Company name": contact.companyDetails?.companyName || "",
+    "Legal / registered company name": contact.companyDetails?.legalName || "",
+    "GST number": contact.companyDetails?.gstNumber || "",
+    "PAN number": contact.companyDetails?.panNumber || "",
+    "Company type": companyTypeName,
+    "Company email": contact.companyDetails?.companyEmail || "",
+    "Company phone": contact.companyDetails?.companyPhone || "",
+    Website: contact.companyDetails?.website || "",
   };
   const methods = mapGridRowsToMethods(gridRows);
   PHONEBOOK_TYPES.forEach((type) => {
@@ -402,11 +512,13 @@ const downloadWorkbook = (buffer, filename) => {
 };
 
 const loadFreshPhoneBookLookups = async (token) => {
-  const [branches, countries, relationships, customerTypes] = await Promise.all([
+  const [branches, countries, relationships, customerTypes,maritalStatuses,companyType] = await Promise.all([
     getPhoneBookBranches(token),
     getPhoneBookCountries(),
     getPhoneBookEmergencyContactRelations(token),
     getPhoneBookCustomerTypes(token),
+    getPhoneBookMaritalStatus(token),
+    getPhoneBookCompanyType(token),
   ]);
   if (!Array.isArray(branches) || !branches.length) {
     throw new Error("No home branches were returned from the database.");
@@ -420,7 +532,15 @@ const loadFreshPhoneBookLookups = async (token) => {
   if (!Array.isArray(customerTypes)) {
     throw new Error("Customer types could not be loaded from the database.");
   }
-  return { branches, countries, relationships, customerTypes };
+
+  if (!Array.isArray(maritalStatuses)) {
+    throw new Error("Marital statuses could not be loaded from the database.");
+  }
+   if (!Array.isArray(companyType)) {
+    throw new Error("Company Types could not be loaded from the database.");
+  }
+
+  return { branches, countries, relationships, customerTypes,maritalStatuses,companyType };
 };
 
 const createContactForm = (contact) => {
@@ -436,9 +556,9 @@ const createContactForm = (contact) => {
         isPrimary: true,
       },
       ...(contact.officeAddress &&
-      Object.values(contact.officeAddress).some(
-        (value) => value && !["Office", "India"].includes(value),
-      )
+        Object.values(contact.officeAddress).some(
+          (value) => value && !["Office", "India"].includes(value),
+        )
         ? [
           {
             id: "legacy_office",
@@ -453,16 +573,18 @@ const createContactForm = (contact) => {
   return {
     ...emptyContact,
     ...contact,
+    gender: (contact.gender ?? "").trim(),
     phones: contact.phones?.length
       ? contact.phones.map((item) => ({ ...item }))
       : [{ type: "Primary", number: "", whatsapp: false }],
     emails: contact.emails?.length
       ? contact.emails.map((item) => ({ ...item }))
       : [{ type: "Primary", email: "" }],
-    companyDetails: {
-      ...emptyContact.companyDetails,
-      ...(contact.companyDetails || {}),
-    },
+    // companyDetails: {
+    //   ...emptyContact.companyDetails,
+    //   ...(contact.companyDetails || {}),
+    // },
+    companyDetails: normalizeCompanyDetails(contact.companyDetails),
     passport: { ...emptyContact.passport, ...(contact.passport || {}) },
     emergencyContact: {
       ...emptyContact.emergencyContact,
@@ -517,7 +639,7 @@ const validateContact = (contact, originalContact, editableTabs) => {
     });
     if (!result.valid) {
       errors.push({
-      tab: "contact",
+        tab: "contact",
         section: "phones",
         field: result.field,
         message: result.message,
@@ -606,14 +728,14 @@ const getApiValidationErrors = (error) => {
     const tab = personalField
       ? "details"
       : normalizedField.includes("passport") ||
-          normalizedField.includes("travel") ||
-          normalizedField.includes("visa")
+        normalizedField.includes("travel") ||
+        normalizedField.includes("visa")
         ? "travel"
         : normalizedField.includes("address")
           ? "address"
           : normalizedField.includes("family")
             ? "family"
-              : "contact";
+            : "contact";
 
     return (Array.isArray(messages) ? messages : [messages])
       .filter(Boolean)
@@ -654,7 +776,14 @@ export default function PhoneBookRevamp({
   const [emergencyContactsLoadError, setEmergencyContactsLoadError] = useState("");
   const [customerTypes, setCustomerTypes] = useState([]);
   const [customerTypeLoadError, setCustomerTypeLoadError] = useState("");
+  const [maritalStatus, setMaritalStatus] = useState([]);
+  const [maritalStatusLoadError, setMaritalStatusLoadError] = useState("");
+  const [companyType, setCompanyType] = useState([]);
+  const [companyTypeLoadError, setCompanyTypeLoadError] = useState("");
   const [phoneMatches, setPhoneMatches] = useState({});
+  const [duplicateConfirmation, setDuplicateConfirmation] = useState(null);
+  const duplicateConfirmationResolver = useRef(null);
+  const [pendingImportReport, setPendingImportReport] = useState(null);
   const [hasLoadedContacts, setHasLoadedContacts] = useState(false);
   const [cityFilter, setCityFilter] = useState("All");
   const [sortOrder, setSortOrder] = useState("A-Z");
@@ -712,12 +841,14 @@ export default function PhoneBookRevamp({
   }, [activeTab, visibleTabs]);
 
   useEffect(() => {
+    debugger;
     let active = true;
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       setIsLoadingContacts(true);
       setContactsError("");
       try {
+        debugger;
         const pageSize = 200;
         const firstPage = await getPhoneBookContacts(
           { search, letter: selectedLetter, page: 1, pageSize },
@@ -841,11 +972,70 @@ export default function PhoneBookRevamp({
     };
   }, [sessionUser?.token]);
 
+  //For marital status
   useEffect(() => {
+    debugger;
     if (!sessionUser?.token) return undefined;
     const controller = new AbortController();
     let active = true;
+    debugger;
+    getPhoneBookMaritalStatus(sessionUser.token, controller.signal)
+      .then((result) => {
+        if (active) {
+          setMaritalStatus(Array.isArray(result) ? result : []);
+          setMaritalStatusLoadError("");
+        }
+      })
+      .catch((error) => {
+        if (active && error.name !== "AbortError") {
+          setMaritalStatusLoadError(
+            error.message || "Unable to load marital status.",
+          );
+        }
+      });
 
+      
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [sessionUser?.token]);
+
+  //For CompanyType inside Company details
+  useEffect(() => {
+    debugger;
+    if (!sessionUser?.token) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    debugger;
+    getPhoneBookCompanyType(sessionUser.token, controller.signal)
+      .then((result) => {
+        if (active) {
+          setCompanyType(Array.isArray(result) ? result : []);
+          setCompanyTypeLoadError("");
+        }
+      })
+      .catch((error) => {
+        if (active && error.name !== "AbortError") {
+          setCompanyTypeLoadError(
+            error.message || "Unable to load company Type.",
+          );
+        }
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [sessionUser?.token]);
+
+
+  useEffect(() => {
+    debugger;
+    if (!sessionUser?.token) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    debugger;
     getPhoneBookCustomerTypes(sessionUser.token, controller.signal)
       .then((result) => {
         if (active) {
@@ -955,8 +1145,8 @@ export default function PhoneBookRevamp({
     isAdding
       ? null
       : contacts.find((contact) => contact.id === selectedContactId) ||
-        filteredContacts[0] ||
-        null;
+      filteredContacts[0] ||
+      null;
   const selectedPhone =
     form.phones?.find((phone) => phone.type === "Primary" && phone.number) ||
     form.phones?.find((phone) => phone.number) ||
@@ -986,6 +1176,7 @@ export default function PhoneBookRevamp({
 
   const selectedContactIdForGrid = selectedContact?.id;
   useEffect(() => {
+    debugger;
     if (isAdding || !selectedContactIdForGrid || !/^\d+$/.test(selectedContactIdForGrid)) return undefined;
     let active = true;
     const controller = new AbortController();
@@ -1077,7 +1268,8 @@ export default function PhoneBookRevamp({
           isPrimary: true,
         },
       ],
-      companyDetails: { ...emptyContact.companyDetails },
+      // companyDetails: { ...emptyContact.companyDetails },
+         companyDetails: blankCompanyDetails(),
       passport: { ...emptyContact.passport },
       visas: [],
       travelHistory: [],
@@ -1162,6 +1354,52 @@ export default function PhoneBookRevamp({
     reader.onload = () => setValue("photo", String(reader.result || ""));
     reader.readAsDataURL(file);
   };
+  const requestDuplicateConfirmation = (message) =>
+    new Promise((resolve) => {
+      duplicateConfirmationResolver.current = resolve;
+      setDuplicateConfirmation(message);
+    });
+  const resolveDuplicateConfirmation = (overwrite) => {
+    const resolve = duplicateConfirmationResolver.current;
+    duplicateConfirmationResolver.current = null;
+    setDuplicateConfirmation(null);
+    resolve?.(overwrite);
+  };
+  const savePendingImportReport = async () => {
+    if (!pendingImportReport) return;
+    try {
+      if (typeof window.showSaveFilePicker === "function") {
+        const fileHandle = await window.showSaveFilePicker({
+          suggestedName: pendingImportReport.filename,
+          types: [
+            {
+              description: "Excel workbook",
+              accept: {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+                  [".xlsx"],
+              },
+            },
+          ],
+        });
+        const writable = await fileHandle.createWritable();
+        await writable.write(pendingImportReport.buffer);
+        await writable.close();
+      } else {
+        downloadWorkbook(
+          pendingImportReport.buffer,
+          pendingImportReport.filename,
+        );
+      }
+      setPendingImportReport(null);
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        showMessage(
+          error.message || "Unable to save the import report.",
+          MESSAGE_TYPES.ERROR,
+        );
+      }
+    }
+  };
   const checkPhoneMatches = async (type) => {
     const phone = form.phones?.find((item) => item.type === type);
     if (!phone?.number?.trim() || !phone.countryCode?.trim()) {
@@ -1175,7 +1413,12 @@ export default function PhoneBookRevamp({
         phone.countryCode.trim(),
         editingId ? Number(editingId) : undefined,
       );
-      setPhoneMatches((current) => ({ ...current, [type]: matches || [] }));
+      setPhoneMatches((current) => ({
+        ...current,
+        [type]: (Array.isArray(matches) ? matches : []).filter((match) =>
+          isSamePhonePair(match, phone.number, phone.countryCode),
+        ),
+      }));
     } catch (error) {
       notify(error.message || "Unable to check for duplicate phone numbers.");
     }
@@ -1295,6 +1538,7 @@ export default function PhoneBookRevamp({
     );
   };
   const saveContact = async (event) => {
+    debugger;
     event.preventDefault();
     const hasEditableSection =
       visibleTabs.some(({ key }) => resolvedPermissions.tabs[key].canEdit) ||
@@ -1365,6 +1609,7 @@ export default function PhoneBookRevamp({
       officeAddress,
     };
     try {
+       const companyDetails = buildCompanyDetailsPayload(cleaned);  
       if (isAdding) {
         const primaryPhone = cleaned.phones.find((phone) => phone.type === "Primary");
         const primaryEmailValue =
@@ -1388,6 +1633,9 @@ export default function PhoneBookRevamp({
           customerSince: cleaned.customerSince || null,
           city: cleaned.city || "",
           area: cleaned.area || "",
+          maritalStatus: cleaned.maritalStatus ? Number(cleaned.maritalStatus) : null,
+          companyDetails,
+          createdBy_UserID : sessionUser?.user.userId,
           contactRows: mapFormToGridRows(cleaned),
         });
         cleaned = {
@@ -1408,6 +1656,7 @@ export default function PhoneBookRevamp({
           customerSince: created.customerSince || "",
           city: created.city || "",
           area: created.area || "",
+          maritalStatus: created.maritalStatus ?? cleaned.maritalStatus ?? "",
           phones: [{
             type: "Primary",
             number: created.phone || "",
@@ -1418,6 +1667,7 @@ export default function PhoneBookRevamp({
         };
         setTotalContacts((count) => count + 1);
       } else {
+        debugger;
         const savedRows = await savePhoneBookContactGrid(
           Number(editingId),
           {
@@ -1436,38 +1686,41 @@ export default function PhoneBookRevamp({
             customerSince: cleaned.customerSince || null,
             city: cleaned.city || "",
             area: cleaned.area || "",
+            maritalStatus: cleaned.maritalStatus ? Number(cleaned.maritalStatus) : null,
+            companyDetails,
+            updatedBy_UserID : sessionUser?.user.userId,
             rows: mapFormToGridRows(cleaned),
           },
         );
         cleaned = { ...cleaned, ...mapGridRowsToMethods(savedRows) };
       }
 
-    const savedEmergencyContacts = await savePhoneBookEmergencyContacts(
-      Number(cleaned.id),
-      cleaned.emergencyContacts || [],
-      sessionUser?.token,
-    );
-    cleaned = {
-      ...cleaned,
-      emergencyContacts: savedEmergencyContacts?.length
-        ? savedEmergencyContacts.map((row) => ({ ...row }))
-        : [createBlankEmergencyContact()],
-    };
+      const savedEmergencyContacts = await savePhoneBookEmergencyContacts(
+        Number(cleaned.id),
+        cleaned.emergencyContacts || [],
+        sessionUser?.token,
+      );
+      cleaned = {
+        ...cleaned,
+        emergencyContacts: savedEmergencyContacts?.length
+          ? savedEmergencyContacts.map((row) => ({ ...row }))
+          : [createBlankEmergencyContact()],
+      };
 
-    setContacts((current) =>
-      editingId
-        ? current.map((c) => (c.id === editingId ? cleaned : c))
-        : [...current, cleaned],
-    );
-    setIsAdding(false);
-    setEditingId(cleaned.id);
-    setSelectedContactId(cleaned.id);
-    setFormErrors([]);
-    notify(
-      editingId
-        ? "Contact updated successfully."
-        : "Contact added successfully.",
-    );
+      setContacts((current) =>
+        editingId
+          ? current.map((c) => (c.id === editingId ? cleaned : c))
+          : [...current, cleaned],
+      );
+      setIsAdding(false);
+      setEditingId(cleaned.id);
+      setSelectedContactId(cleaned.id);
+      setFormErrors([]);
+      notify(
+        editingId
+          ? "Contact updated successfully."
+          : "Contact added successfully.",
+      );
     } catch (error) {
       const validationErrors = getApiValidationErrors(error);
       if (validationErrors.length) {
@@ -1486,6 +1739,7 @@ export default function PhoneBookRevamp({
     }
   };
   const exportContacts = async () => {
+    debugger;
     if (!resolvedPermissions.canExportContacts) return;
     try {
       const freshLookups = await loadFreshPhoneBookLookups(sessionUser?.token);
@@ -1494,14 +1748,14 @@ export default function PhoneBookRevamp({
       const pageSize = 200;
       let page = 1;
       do {
+        debugger;
         const result = await getPhoneBookContacts({ page, pageSize });
         if (page === 1) totalCount = result.totalCount;
         if (!result.items?.length) break;
         allLeads.push(...result.items);
         page += 1;
       } while (allLeads.length < totalCount);
-      if (allLeads.length < totalCount) 
-        {
+      if (allLeads.length < totalCount) {
         throw new Error("The CRM returned fewer contacts than expected; no partial workbook was exported.");
       }
 
@@ -1522,6 +1776,8 @@ export default function PhoneBookRevamp({
             freshLookups.branches,
             freshLookups.customerTypes,
             freshLookups.relationships,
+            freshLookups.maritalStatuses,
+            freshLookups.companyType,
           );
         }));
         rows.push(...batchRows);
@@ -1532,10 +1788,13 @@ export default function PhoneBookRevamp({
           countries: freshLookups.countries,
           branches: freshLookups.branches,
           customerTypes: freshLookups.customerTypes,
+          companyTypes: freshLookups.companyType,
+          maritalStatuses: freshLookups.maritalStatuses,
           relationships: freshLookups.relationships,
           cityAreas: phoneBookCityAreas,
         }),
       );
+      //to export Excel 
       downloadWorkbook(workbook, "girikand-phonebook-contacts.xlsx");
       notify("Phonebook exported to Excel.");
     } catch (error) {
@@ -1555,6 +1814,8 @@ export default function PhoneBookRevamp({
           countries: freshLookups.countries,
           branches: freshLookups.branches,
           customerTypes: freshLookups.customerTypes,
+          companyTypes: freshLookups.companyType,
+          maritalStatuses: freshLookups.maritalStatuses,
           relationships: freshLookups.relationships,
           cityAreas: phoneBookCityAreas,
         }),
@@ -1580,6 +1841,7 @@ export default function PhoneBookRevamp({
       const importedContacts = [];
       const failures = [];
       let createdCount = 0;
+      let duplicatePolicy = null;
       const branchById = new Map(freshLookups.branches.map((branch) => [
         String(branch.id ?? branch.Id),
         branch,
@@ -1600,9 +1862,17 @@ export default function PhoneBookRevamp({
         customerSince: contact.customerSince || null,
         city: contact.city || "",
         area: contact.area || "",
+        maritalStatus: contact.maritalStatus == null || contact.maritalStatus === ""
+          ? null
+          : Number(contact.maritalStatus),
       });
+      const makeCompanyDetailsPayload = (contact) =>
+        buildCompanyDetailsPayload(contact).map((company) => ({
+          ...company,
+          companyType: company.companyType ? Number(company.companyType) : null,
+        }));
 
-      for (const { sourceRow, values } of records) {
+      for (const { sourceRow, sourceSheet, values } of records) {
         let contact;
         let savedLead = null;
         let leadId = null;
@@ -1613,6 +1883,8 @@ export default function PhoneBookRevamp({
             branches: freshLookups.branches,
             countries: freshLookups.countries,
             customerTypes: freshLookups.customerTypes,
+            companyTypes: freshLookups.companyType,
+            maritalStatuses: freshLookups.maritalStatuses,
             relationships: freshLookups.relationships,
           });
           contact.homeBranchId = branchById.get(String(contact.homeBranchId))?.id ??
@@ -1622,10 +1894,23 @@ export default function PhoneBookRevamp({
           const primary = contact.phones.find((phone) => phone.type === "Primary");
           const matches = await findPhoneBookMatches(primary.number, primary.countryCode);
           const primaryMatches = (Array.isArray(matches) ? matches : []).filter(
-            (match) => String(match.matchedOn || match.MatchedOn || "").toUpperCase() === "PRIMARY",
+            (match) =>
+              String(match.matchedOn || match.MatchedOn || "").toUpperCase() ===
+                "PRIMARY" &&
+              isSamePhonePair(match, primary.number, primary.countryCode),
           );
           if (primaryMatches.length > 1) {
-            throw new Error("More than one existing lead has this primary phone; the row was not imported.");
+            failures.push({
+              type: "duplicate",
+              sourceRow,
+              sourceSheet,
+              values,
+              name: `${contact.firstName} ${contact.lastName}`,
+              phone: `${primary.countryCode} ${primary.number}`,
+              result: "Skipped — ambiguous duplicate primary phone",
+              message: "The primary phone matches more than one existing lead; no lead was changed.",
+            });
+            continue;
           }
 
           let savedRows;
@@ -1638,16 +1923,25 @@ export default function PhoneBookRevamp({
               match.firstName || match.FirstName,
               match.lastName || match.LastName,
             ].filter(Boolean).join(" ");
-            const overwrite = window.confirm(
-              `Primary phone ${primary.countryCode} ${primary.number} already belongs to ${existingName || `lead ${leadId}`}.\n\nOverwrite this lead with the workbook row?\nChoose Cancel to skip it.`,
-            );
-            if (!overwrite) {
+            const duplicateName =
+              match.fullName || match.FullName || existingName;
+            if (duplicatePolicy === null) {
+              duplicatePolicy = (await requestDuplicateConfirmation(
+                `Primary phone ${primary.countryCode} ${primary.number} already belongs to ${duplicateName || `lead ${leadId}`}.\n\nThis decision applies to all duplicate primary phones in this workbook. Choose Yes to overwrite all matching leads, or No to skip all duplicate rows.`,
+              ))
+                ? "overwrite"
+                : "skip";
+            }
+            if (duplicatePolicy === "skip") {
               failures.push({
+                type: "duplicate",
                 sourceRow,
+                sourceSheet,
+                values,
                 name: `${contact.firstName} ${contact.lastName}`,
                 phone: `${primary.countryCode} ${primary.number}`,
                 result: "Skipped — duplicate primary phone",
-                message: "Existing lead was left unchanged at the user's request.",
+                message: `Primary phone already belongs to ${duplicateName || `lead ${leadId}`}; existing lead was left unchanged.`,
               });
               continue;
             }
@@ -1657,6 +1951,7 @@ export default function PhoneBookRevamp({
             );
             savedRows = await savePhoneBookContactGrid(Number(leadId), {
               ...makePayload(contact),
+              companyDetails: makeCompanyDetailsPayload(contact),
               rows: mapFormToGridRows(contact),
             });
             savedLead = match;
@@ -1668,6 +1963,7 @@ export default function PhoneBookRevamp({
               email: contact.emails.find((email) => email.type === "Primary")?.email || "",
               isWhatsApp: primary.whatsapp,
               customerType: contact.customerType,
+              companies: makeCompanyDetailsPayload(contact),
               contactRows: mapFormToGridRows(contact),
             });
             leadId = savedLead.leadId ?? savedLead.LeadId ?? savedLead.leadID ?? savedLead.LeadID ?? savedLead.id;
@@ -1736,7 +2032,10 @@ export default function PhoneBookRevamp({
             if (wasCreated) createdCount += 1;
           }
           failures.push({
+            type: "error",
             sourceRow,
+            sourceSheet,
+            values,
             name: contact ? `${contact.firstName} ${contact.lastName}` : "",
             phone: contact?.phones?.find((phone) => phone.type === "Primary")
               ? `${contact.phones.find((phone) => phone.type === "Primary").countryCode} ${contact.phones.find((phone) => phone.type === "Primary").number}`
@@ -1758,16 +2057,29 @@ export default function PhoneBookRevamp({
         if (createdCount) setTotalContacts((count) => count + createdCount);
       }
       if (failures.length) {
-        const report = await buildPhoneBookFailureWorkbook(failures);
-        downloadWorkbook(report, "girikand-phonebook-import-results.xlsx");
-        const details = failures
-          .slice(0, 20)
-          .map((failure) => `Row ${failure.sourceRow}: ${failure.name || "Contact"} — ${failure.result}: ${failure.message}`)
-          .join("\n");
-        showMessage(
-          `${createdCount} new leads created; ${importedContacts.length - createdCount} existing leads updated; ${failures.length} rows skipped or unsuccessful. A full row-by-row report was downloaded.\n\n${details}`,
-          MESSAGE_TYPES.WARNING,
-        );
+        const updatedCount = importedContacts.length - createdCount;
+        const report = await buildPhoneBookFailureWorkbook(failures, {
+          createdCount,
+          updatedCount,
+          lookupData: createPhoneBookLookups({
+            countries: freshLookups.countries,
+            branches: freshLookups.branches,
+            customerTypes: freshLookups.customerTypes,
+            companyTypes: freshLookups.companyType,
+            maritalStatuses: freshLookups.maritalStatuses,
+            relationships: freshLookups.relationships,
+            cityAreas: phoneBookCityAreas,
+          }),
+        });
+        const duplicateCount = failures.filter(
+          (failure) => failure.type === "duplicate",
+        ).length;
+        const inputErrorCount = failures.length - duplicateCount;
+        setPendingImportReport({
+          buffer: report,
+          filename: "girikand-phonebook-import-results.xlsx",
+          message: `${createdCount} new leads created; ${updatedCount} existing leads updated; ${inputErrorCount} input errors and ${duplicateCount} duplicate rows need review. The report contains a summary and separate, re-importable detail sheets.`,
+        });
       } else {
         showMessage(
           `${createdCount} new leads created; ${importedContacts.length - createdCount} existing leads updated. All workbook rows were imported.`,
@@ -1798,12 +2110,14 @@ export default function PhoneBookRevamp({
     Boolean(currentPrimaryPhone?.number) &&
     !originalPrimaryPhone?.countryCode &&
     normalizePhoneDigits(currentPrimaryPhone?.number) ===
-      normalizePhoneDigits(originalPrimaryPhone?.number);
+    normalizePhoneDigits(originalPrimaryPhone?.number);
   const tabProps = {
     form, setValue, setCompanyDetail, setEmergencyDetail, setPassportDetail,
     branches, branchLoadError, cityAreas: phoneBookCityAreas,
     countries, countryLoadError, phoneMatches,
     customerTypes, customerTypeLoadError,
+    maritalStatus, maritalStatusLoadError,
+    companyType,companyTypeLoadError,
     hasFieldError, getFieldError,
     updatePhoneValue, checkPhoneMatches,
     emergencyRelations,
@@ -1859,7 +2173,7 @@ export default function PhoneBookRevamp({
                 />
               </label>
             )}
-            {resolvedPermissions.canExportContacts && (
+            {/* {resolvedPermissions.canExportContacts && (
               <button
                 type="button"
                 onClick={exportContacts}
@@ -1867,7 +2181,7 @@ export default function PhoneBookRevamp({
               >
                 <span aria-hidden="true">↓</span> Export
               </button>
-            )}
+            )} */}
             {canCreateContact && (
               <button
                 type="button"
@@ -2052,7 +2366,7 @@ export default function PhoneBookRevamp({
                   </div>
                 </header>
 
-                <div className="phonebook-communication-actions" aria-label="Contact actions">
+                {/* <div className="phonebook-communication-actions" aria-label="Contact actions">
                   {selectedPhone ? (
                     <a className="phonebook-button phonebook-button-secondary" href={`tel:${dialableNumber(selectedPhone)}`}>Call</a>
                   ) : (
@@ -2073,7 +2387,7 @@ export default function PhoneBookRevamp({
                   ) : (
                     <button type="button" className="phonebook-button phonebook-button-secondary is-disabled" disabled>Email</button>
                   )}
-                </div>
+                </div> */}
 
                 {visibleTabs.length > 0 ? (
                   <>
@@ -2188,6 +2502,58 @@ export default function PhoneBookRevamp({
           </section>
         </main>
       </div>
+      {duplicateConfirmation && (
+        <MessageBox
+          show={Boolean(duplicateConfirmation)}
+          type={MESSAGE_TYPES.QUESTION}
+          message={duplicateConfirmation}
+          onClose={() => resolveDuplicateConfirmation(false)}
+          onConfirm={() => resolveDuplicateConfirmation(true)}
+          confirmMode={true}
+        />
+      )}
+      {pendingImportReport && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black bg-opacity-50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="phonebook-import-report-title"
+        >
+          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+            <h2
+              id="phonebook-import-report-title"
+              className="mb-3 text-lg font-semibold text-slate-900"
+            >
+              Import report is ready
+            </h2>
+            <p className="mb-4 whitespace-pre-line text-sm text-slate-700">
+              {pendingImportReport.message}
+            </p>
+            <p className="mb-6 text-sm text-slate-600">
+              {typeof window !== "undefined" &&
+              typeof window.showSaveFilePicker === "function"
+                ? "Choose Save report to select the file name and location."
+                : "This browser does not support a location picker. Save report will download the file using your browser's download settings."}
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                className="rounded px-4 py-2 text-sm text-slate-700 hover:bg-slate-100"
+                onClick={() => setPendingImportReport(null)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="phonebook-button phonebook-button-primary"
+                onClick={savePendingImportReport}
+              >
+                Save report
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {toast && (
         <div
           role="status"

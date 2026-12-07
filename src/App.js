@@ -49,6 +49,7 @@ import PhoneBook from './PhoneBook';
 import PhoneBookRevamp from './Phone Book/PhoneBookRevamp';
 import SessionExpiryGuard from './SessionExpiryGuard';
 
+
 const BYPASS_CONTEXT_WRAPPER = true;
 
 const ContextShell = ({ children }) => {
@@ -502,7 +503,7 @@ export default function App() {
                   <Route
                     path='/PhoneBook'
                     // element={<AddressManager />}
-                     element={<PhoneBook />}
+                     element={<PhoneBookRevamp />}
                   />
 
 

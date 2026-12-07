@@ -495,6 +495,7 @@ console.log("IN mppping the incoming lead.:" , incomingLead.category.$type?.toLo
       freshLead.gender = mainLead.gender || '';
       freshLead.birthDate = mainLead.birthDate || null;
       freshLead.mobileNo = mainLead.mobileNo || leadObj.mobileNo || '';
+      freshLead.mobileCountryCode=mainLead.mobileCountryCode;
       freshLead.emailId = mainLead.emailId || '';
       freshLead.city = mainLead.city || '';
       freshLead.area = mainLead.area || '';
