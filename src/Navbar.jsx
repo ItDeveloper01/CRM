@@ -26,7 +26,7 @@ export default function Navbar({ auth, setAuth }) {
   const { logout, setUser } = useGetSessionUser();
   const navigate = useNavigate();
 
-  const storedUser = localStorage.getItem("loggedInUser");
+  const storedUser = sessionStorage.getItem("loggedInUser");
   const loggedInUser = storedUser ? JSON.parse(storedUser) : null;
 
   const getNotificationURL = config.apiUrl + "/Notification/GetNotifications";
@@ -187,7 +187,7 @@ const leadDeatilsClicked = (notification) => {
       console.error(ErrorMessages.LOGOUT_API_FAILED, error);
     }
 
-    localStorage.removeItem("auth");
+    sessionStorage.removeItem("auth");
     setUser({ isLoggedIn: false, role: null, user: null });
     navigate("/login");
   };
