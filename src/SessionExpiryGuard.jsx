@@ -14,6 +14,14 @@
 //    is retried automatically after the user logs in again, so a
 //    "Submit" clicked after expiry still goes through.
 //
+// 4. [session-extension-limit] One login can be extended only a
+//    limited number of times (server setting Jwt:MaxSessionExtensions,
+//    default 2). The count travels inside the token ("ext" claim) and
+//    the server enforces it. After the limit the user must log in
+//    again from the login page. The last extension only lasts a few
+//    minutes (Jwt:FinalExtensionMinutes, default 5) to save work; then
+//    a 30-second logout clock is shown and the user is logged out.
+//
 // Mounted once in App.js while the user is logged in.
 // =============================================================
 
@@ -27,6 +35,28 @@ import { COLORS } from "./Constants";
 const WARN_BEFORE_MS = 5 * 60 * 1000;
 const LOGIN_PATH = "/users/login";
 const REFRESH_PATH = "/users/refresh-token";
+// [session-extension-limit]
+const RELOGIN_PATH = "/users/session-relogin";
+const DEFAULT_MAX_EXTENSIONS = 2;
+const LIMIT_CODE = "SESSION_EXTENSION_LIMIT";
+// After the last extension: logout clock shown for the final 30 seconds.
+const FINAL_LOGOUT_MS = 30 * 1000;
+
+function getExtensionInfo(token) {
+  const p = decodeJwtPayload(token) || {};
+  const used = Number(p.ext) || 0;
+  const max =
+    p.ext_max != null && Number.isFinite(Number(p.ext_max))
+      ? Number(p.ext_max)
+      : DEFAULT_MAX_EXTENSIONS;
+  const finalMinutes = Number(p.ext_final_min) || 5;
+  return { used, max, left: Math.max(0, max - used), finalMinutes };
+}
+
+function isLimitError(err) {
+  return err?.response?.status === 403 && err?.response?.data?.code === LIMIT_CODE;
+}
+// [/session-extension-limit]
 
 // token -> local time (ms, browser clock) at which it expires
 const expiryCache = new Map();
@@ -62,7 +92,9 @@ function getLocalExpiry(token) {
 
 function isAuthRequest(url = "") {
   const u = url.toLowerCase();
-  return u.includes(LOGIN_PATH) || u.includes(REFRESH_PATH);
+  return (
+    u.includes(LOGIN_PATH) || u.includes(REFRESH_PATH) || u.includes(RELOGIN_PATH)
+  );
 }
 
 function getAuthHeader(cfg) {
@@ -122,6 +154,10 @@ export default function SessionExpiryGuard() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // [session-extension-limit]
+  const [limitReached, setLimitReached] = useState(false);
+  const [dismissedToken, setDismissedToken] = useState(null);
+  const [logoutAt, setLogoutAt] = useState(null); // time of automatic logout
 
   const tokenRef = useRef(token);
   tokenRef.current = token || tokenRef.current;
@@ -152,6 +188,8 @@ export default function SessionExpiryGuard() {
       setForcedExpired(false);
       setPassword("");
       setError("");
+      setLimitReached(false);
+      setLogoutAt(null);
 
       if (pendingRef.current) {
         pendingRef.current.resolve(newToken);
@@ -253,7 +291,9 @@ export default function SessionExpiryGuard() {
       if (!res?.data?.token) throw new Error("No token returned");
       applyNewToken(res.data.token);
     } catch (err) {
-      if (err?.response?.status === 401) {
+      if (isLimitError(err)) {
+        setLimitReached(true);
+      } else if (err?.response?.status === 401) {
         setForcedExpired(true);
       } else {
         setError("Could not extend your session. Please try again.");
@@ -272,13 +312,20 @@ export default function SessionExpiryGuard() {
     setBusy(true);
     setError("");
     try {
-      const res = await axios.post(`${config.apiUrl}${LOGIN_PATH}`, {
+      // [session-extension-limit] sends the expired token so the server
+      // can carry the extension count over and enforce the limit.
+      const res = await axios.post(`${config.apiUrl}${RELOGIN_PATH}`, {
         userId,
         password,
+        token: tokenRef.current,
       });
       if (!res?.data?.token) throw new Error("No token returned");
       applyNewToken(res.data.token);
     } catch (err) {
+      if (isLimitError(err)) {
+        setLimitReached(true);
+        return;
+      }
       setError(
         err?.response?.data?.message ||
           err?.response?.data?.Message ||
@@ -299,19 +346,107 @@ export default function SessionExpiryGuard() {
   };
 
   // ---------------------------------------------------------
+  // Session state (computed every second)
+  // ---------------------------------------------------------
+  const expiresAt = token ? getLocalExpiry(token) : null;
+  const remaining = expiresAt ? expiresAt - now : Infinity;
+
+  // [session-extension-limit]
+  // "Final mode": the last allowed extension is used up. The user only
+  // gets a short window to save, then a 30-second logout clock.
+  const ext = getExtensionInfo(token);
+  const finalMode = !!token && (limitReached || ext.left <= 0);
+  const enterLogoutClock =
+    finalMode && (forcedExpired || remaining <= FINAL_LOGOUT_MS);
+
+  // Fix the logout time once, when the 30-second clock starts. If the
+  // tab was asleep past expiry, the user still sees the full 30 seconds.
+  useEffect(() => {
+    if (enterLogoutClock && logoutAt === null) {
+      setLogoutAt(
+        Date.now() +
+          (remaining > 0 ? Math.min(remaining, FINAL_LOGOUT_MS) : FINAL_LOGOUT_MS)
+      );
+    }
+  }, [enterLogoutClock, logoutAt, remaining]);
+
+  // Log out automatically when the clock reaches zero.
+  const logoutRef = useRef(handleLogout);
+  logoutRef.current = handleLogout;
+  useEffect(() => {
+    if (logoutAt !== null && now >= logoutAt) {
+      setLogoutAt(null);
+      logoutRef.current();
+    }
+  }, [now, logoutAt]);
+  // [/session-extension-limit]
+
+  // ---------------------------------------------------------
   // Render
   // ---------------------------------------------------------
   if (!token) return null;
 
-  const expiresAt = getLocalExpiry(token);
-  const remaining = expiresAt ? expiresAt - now : Infinity;
+  // Which screen to show
+  let view = null;
+  if (finalMode) {
+    if (logoutAt !== null || enterLogoutClock) view = "logoutClock";
+    else if (dismissedToken !== token) view = "finalSave";
+    else view = "finalBanner"; // small, non-blocking reminder
+  } else if (forcedExpired || remaining <= 0) {
+    view = "expired";
+  } else if (remaining <= WARN_BEFORE_MS) {
+    view = "warning";
+  }
 
-  const showExpired = forcedExpired || remaining <= 0;
-  const showWarning = !showExpired && remaining <= WARN_BEFORE_MS;
-
-  if (!showExpired && !showWarning) return null;
+  if (!view) return null;
 
   const roleColor = ROLE_COLORS[roleName.replace(/\s+/g, "").toLowerCase()] || COLORS.admin;
+
+  // Small reminder in the corner while the user saves their work.
+  if (view === "finalBanner") {
+    return (
+      <div
+        className="fixed bottom-4 right-4 flex items-center gap-3 rounded-lg border px-4 py-2.5 shadow-lg"
+        style={{
+          zIndex: 100000,
+          backgroundColor: COLORS.yellowbg,
+          borderColor: COLORS.yellowborder,
+        }}
+        role="status"
+      >
+        <Clock size={18} style={{ color: COLORS.opentext }} />
+        <div className="text-sm text-slate-700">
+          Save your work. Logging out in{" "}
+          <strong className="tabular-nums" style={{ color: COLORS.opentext }}>
+            {formatCountdown(remaining)}
+          </strong>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="ml-1 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"
+        >
+          Log out now
+        </button>
+      </div>
+    );
+  }
+
+  const extensionsNote = (
+    <p className="mt-3 text-xs text-slate-500">
+      Session extensions left:{" "}
+      <strong className="text-gray-800">
+        {ext.left} of {ext.max}
+      </strong>
+      {ext.left === 1 && (
+        <>
+          {" "}
+          (this is the last one: you will get {ext.finalMinutes} minutes to save
+          your work, then you will be logged out)
+        </>
+      )}
+    </p>
+  );
 
   const userCard = (
     <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5">
@@ -360,6 +495,145 @@ export default function SessionExpiryGuard() {
   const primaryBtnClass =
     "inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300";
 
+  const countdownBox = (label, ms, danger) => (
+    <div
+      className="mt-4 rounded-lg border py-3 text-center"
+      style={{
+        backgroundColor: danger ? COLORS.redbg : COLORS.yellowbg,
+        borderColor: danger ? COLORS.redborder : COLORS.yellowborder,
+      }}
+    >
+      <div className="text-xs text-slate-600">{label}</div>
+      <div
+        className="mt-0.5 text-3xl font-bold tabular-nums leading-tight"
+        style={{ color: danger ? COLORS.losttext : COLORS.opentext }}
+      >
+        {formatCountdown(ms)}
+      </div>
+    </div>
+  );
+
+  const HEADERS = {
+    warning: { icon: <Clock size={20} />, title: "Your session is about to expire" },
+    expired: { icon: <Lock size={20} />, title: "Your session has expired" },
+    finalSave: { icon: <Clock size={20} />, title: "Save your work now" },
+    logoutClock: { icon: <LogOut size={20} />, title: "Logging you out" },
+  };
+  const header = HEADERS[view];
+
+  let body;
+  if (view === "warning") {
+    body = (
+      <>
+        {countdownBox("You will be logged out in", remaining, false)}
+        <p className="mt-4 text-sm leading-relaxed text-slate-600">
+          Choose <strong className="text-gray-800">Stay signed in</strong> to keep
+          working. Your unsaved changes will not be lost.
+        </p>
+        {extensionsNote}
+        {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
+        {actions(
+          <button
+            type="button"
+            onClick={handleStaySignedIn}
+            disabled={busy}
+            autoFocus
+            className={primaryBtnClass}
+          >
+            <RefreshCw size={15} />
+            {busy ? "Please wait..." : "Stay signed in"}
+          </button>
+        )}
+      </>
+    );
+  } else if (view === "finalSave") {
+    body = (
+      <>
+        {countdownBox("Time left to save your work", remaining, false)}
+        <p className="mt-4 text-sm leading-relaxed text-slate-600">
+          Your session has been extended the maximum {ext.max} times and can't be
+          extended again. Please <strong className="text-gray-800">save your work now</strong>.
+          When the time runs out you will be logged out and will need to log in
+          again from the login page.
+        </p>
+        {actions(
+          <button
+            type="button"
+            onClick={() => setDismissedToken(token)}
+            autoFocus
+            className={primaryBtnClass}
+          >
+            OK, I'll save my work
+          </button>
+        )}
+      </>
+    );
+  } else if (view === "logoutClock") {
+    const left = logoutAt !== null ? logoutAt - now : Math.min(remaining, FINAL_LOGOUT_MS);
+    body = (
+      <>
+        {countdownBox("You will be logged out in", left, true)}
+        <p className="mt-4 text-sm leading-relaxed text-slate-600">
+          Your session has ended and can't be extended again. Please log in again
+          from the login page to continue.
+        </p>
+        <div className="mt-5 flex justify-end border-t border-gray-100 pt-4">
+          <button
+            type="button"
+            onClick={handleLogout}
+            autoFocus
+            className={primaryBtnClass}
+          >
+            <LogOut size={15} /> Log out now
+          </button>
+        </div>
+      </>
+    );
+  } else {
+    body = (
+      <form onSubmit={handleRelogin}>
+        <div
+          className="mt-4 rounded-lg border px-3 py-2 text-sm"
+          style={{
+            backgroundColor: COLORS.redbg,
+            borderColor: COLORS.redborder,
+            color: COLORS.losttext,
+          }}
+        >
+          For your security you were signed out.
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-slate-600">
+          Enter your password to continue. You will stay on this page and
+          anything you have filled in will be kept.
+        </p>
+        <label
+          htmlFor="session-guard-password"
+          className="mt-4 mb-1 block text-sm font-medium text-gray-700"
+        >
+          Password
+        </label>
+        <input
+          id="session-guard-password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoFocus
+          autoComplete="current-password"
+          placeholder="Enter your password"
+          className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        {extensionsNote}
+        {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
+        {actions(
+          <button type="submit" disabled={busy} className={primaryBtnClass}>
+            <Lock size={15} />
+            {busy ? "Signing in..." : "Log in and continue"}
+          </button>
+        )}
+      </form>
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 flex items-center justify-center bg-black/40 p-4"
@@ -372,14 +646,14 @@ export default function SessionExpiryGuard() {
         {/* Header */}
         <div className="flex items-center gap-3 bg-blue-600 px-5 py-4 text-white">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20">
-            {showWarning ? <Clock size={20} /> : <Lock size={20} />}
+            {header.icon}
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-blue-100">
               Session
             </div>
             <h2 id="session-guard-title" className="text-lg font-bold leading-tight">
-              {showWarning ? "Your session is about to expire" : "Your session has expired"}
+              {header.title}
             </h2>
           </div>
         </div>
@@ -387,80 +661,7 @@ export default function SessionExpiryGuard() {
         {/* Body */}
         <div className="p-5">
           {userCard}
-
-          {showWarning ? (
-            <>
-              <div
-                className="mt-4 rounded-lg border py-3 text-center"
-                style={{ backgroundColor: COLORS.yellowbg, borderColor: COLORS.yellowborder }}
-              >
-                <div className="text-xs text-slate-600">You will be logged out in</div>
-                <div
-                  className="mt-0.5 text-3xl font-bold tabular-nums leading-tight"
-                  style={{ color: COLORS.opentext }}
-                >
-                  {formatCountdown(remaining)}
-                </div>
-              </div>
-              <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                Choose <strong className="text-gray-800">Stay signed in</strong> to keep
-                working. Your unsaved changes will not be lost.
-              </p>
-              {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
-              {actions(
-                <button
-                  type="button"
-                  onClick={handleStaySignedIn}
-                  disabled={busy}
-                  autoFocus
-                  className={primaryBtnClass}
-                >
-                  <RefreshCw size={15} />
-                  {busy ? "Please wait..." : "Stay signed in"}
-                </button>
-              )}
-            </>
-          ) : (
-            <form onSubmit={handleRelogin}>
-              <div
-                className="mt-4 rounded-lg border px-3 py-2 text-sm"
-                style={{
-                  backgroundColor: COLORS.redbg,
-                  borderColor: COLORS.redborder,
-                  color: COLORS.losttext,
-                }}
-              >
-                For your security you were signed out.
-              </div>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                Enter your password to continue. You will stay on this page and
-                anything you have filled in will be kept.
-              </p>
-              <label
-                htmlFor="session-guard-password"
-                className="mt-4 mb-1 block text-sm font-medium text-gray-700"
-              >
-                Password
-              </label>
-              <input
-                id="session-guard-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoFocus
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              {error && <p className="mt-2 text-sm text-red-500">{error}</p>}
-              {actions(
-                <button type="submit" disabled={busy} className={primaryBtnClass}>
-                  <Lock size={15} />
-                  {busy ? "Signing in..." : "Log in and continue"}
-                </button>
-              )}
-            </form>
-          )}
+          {body}
         </div>
       </div>
     </div>
