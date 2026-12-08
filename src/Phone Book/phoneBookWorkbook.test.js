@@ -111,10 +111,20 @@ test("workbook provides titled headers, lookup dropdowns, and parses all rows", 
     5,
     PHONEBOOK_WORKBOOK_HEADERS.indexOf("City") + 1,
   ).dataValidation.formulae).toEqual(["=PhonebookCities"]);
-  expect(sheet.getCell(
-    5,
-    PHONEBOOK_WORKBOOK_HEADERS.indexOf("Area") + 1,
-  ).dataValidation.formulae).toEqual(["=PhonebookAreas"]);
+  // Area lists only the areas of that row's City (hidden CityAreas sheet)
+  const cityLetter = String.fromCharCode(64 + PHONEBOOK_WORKBOOK_HEADERS.indexOf("City") + 1);
+  const areaColumn = PHONEBOOK_WORKBOOK_HEADERS.indexOf("Area") + 1;
+  const areaFormula = sheet.getCell(5, areaColumn).dataValidation.formulae[0];
+  expect(areaFormula).toContain(`MATCH($${cityLetter}5,CityAreas!$1:$1,0)`);
+  expect(sheet.getCell(9, areaColumn).dataValidation.formulae[0]).toContain(`$${cityLetter}9`);
+  const cityAreasSheet = workbook.getWorksheet("CityAreas");
+  expect(cityAreasSheet.state).toBe("hidden");
+  expect(cityAreasSheet.getCell("A1").value).toBe("Pune");
+  expect(cityAreasSheet.getCell("A2").value).toBe("Kothrud");
+  expect(cityAreasSheet.getCell("A3").value).toBe("Baner");
+  // Subtle header style: soft fill, dark text
+  expect(sheet.getCell(4, 1).fill.fgColor.argb).toBe("FFEEF2F6");
+  expect(sheet.getCell(4, 1).font.color.argb).toBe("FF2E3F50");
 
   const records = await parsePhoneBookWorkbook(buffer);
   expect(records).toHaveLength(1);
@@ -339,10 +349,40 @@ test("rejects non-phone characters and creates a row-level failure report", asyn
     duplicatesSheet.getCell(5, PHONEBOOK_WORKBOOK_HEADERS.length + 4).value,
   ).toBe(9);
 
+  // Codes/phones are text in the report too, so a picked "+91" stays "+91"
+  const primaryCodeColumn = PHONEBOOK_WORKBOOK_HEADERS.indexOf("Primary country code") + 1;
+  expect(inputErrorsSheet.getColumn(primaryCodeColumn).numFmt).toBe("@");
+  expect(
+    inputErrorsSheet.getColumn(PHONEBOOK_WORKBOOK_HEADERS.indexOf("Emergency 1 country code") + 1).numFmt,
+  ).toBe("@");
+  expect(inputErrorsSheet.getCell(5, primaryCodeColumn).dataValidation.formulae).toEqual([
+    "=PhonebookCountryCodes",
+  ]);
+  expect(
+    inputErrorsSheet.getCell(5, PHONEBOOK_WORKBOOK_HEADERS.indexOf("Area") + 1)
+      .dataValidation.formulae[0],
+  ).toContain("CityAreas");
+
   const records = await parsePhoneBookWorkbook(buffer);
   expect(records).toHaveLength(2);
   expect(records.map((record) => record.sourceSheet)).toEqual([
     "Input errors",
     "Duplicates",
   ]);
+});
+
+test("area must belong to the selected city; blank primary email is allowed", () => {
+  const withCityAreas = { ...lookups, cityAreas: { Pune: ["Kothrud", "Baner"], Mumbai: ["Dadar"] } };
+  expect(
+    mapPhoneBookWorkbookValues({ ...validValues, City: "Pune", Area: "Kothrud" }, withCityAreas).area,
+  ).toBe("Kothrud");
+  expect(() =>
+    mapPhoneBookWorkbookValues({ ...validValues, City: "Pune", Area: "Dadar" }, withCityAreas),
+  ).toThrow('Area "Dadar" is not in Pune');
+  expect(() =>
+    mapPhoneBookWorkbookValues({ ...validValues, City: "", Area: "Dadar" }, withCityAreas),
+  ).toThrow("Select the City before the Area.");
+
+  const noEmail = mapPhoneBookWorkbookValues({ ...validValues, "Primary email": "" }, withCityAreas);
+  expect(noEmail.emails.find((email) => email.type === "Primary").email).toBe("");
 });

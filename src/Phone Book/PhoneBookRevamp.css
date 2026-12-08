@@ -144,7 +144,8 @@
   display: grid;
   flex: 1;
   min-height: 0;
-  grid-template-columns: minmax(290px, 0.78fr) minmax(0, 1.45fr);
+  /* Left list narrower so the editor's fields are not cut off */
+  grid-template-columns: minmax(270px, 0.62fr) minmax(0, 1.45fr);
 }
 
 .phonebook-sidebar {
@@ -192,6 +193,66 @@
 
 .phonebook-search input::placeholder {
   color: #8997a4;
+}
+
+/* Search is filtering the list: tint the box so it is obvious */
+.phonebook-search.is-active {
+  border-color: #1d5b87;
+  background: #eef5fb;
+}
+
+.phonebook-search-clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  color: #ffffff;
+  font-size: 1rem;
+  line-height: 1;
+  background: #8090a0;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.phonebook-search-clear:hover,
+.phonebook-search-clear:focus-visible {
+  background: #1d5b87;
+  outline: none;
+}
+
+/* Home branch on each list card: tinted pill on the name line,
+   small "Home branch" caption under it */
+.phonebook-contact-meta > .phonebook-contact-branch {
+  display: grid;
+  justify-items: end;
+  gap: 0.12rem;
+  min-width: 0;
+  max-width: 8.5rem;
+  overflow: visible;
+}
+
+.phonebook-contact-branch-name {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0.1rem 0.5rem;
+  color: #1d5b87;
+  font-size: 0.72rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #dcebf7;
+  border-radius: 999px;
+}
+
+.phonebook-contact-branch-caption {
+  color: #8090a0;
+  font-size: 0.62rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .phonebook-quick-filters,
@@ -1039,7 +1100,7 @@
 
 @media (max-width: 900px) {
   .phonebook-workspace {
-    grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.2fr);
+    grid-template-columns: minmax(240px, 0.65fr) minmax(0, 1.2fr);
   }
 
   .phonebook-profile {

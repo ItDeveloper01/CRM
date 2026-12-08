@@ -321,7 +321,9 @@ export default function EmergencyContactsGrid({
                   value={row.phone || ""}
                   disabled={disabled}
                   maxLength={20}
-                  onChange={(event) => updateValue(index, "phone", event.target.value)}
+                  inputMode="numeric"
+                  // Digits only: letters, spaces and symbols are dropped (typed or pasted)
+                  onChange={(event) => updateValue(index, "phone", event.target.value.replace(/\D/g, ""))}
                   onBlur={() => validatePhone(index)}
                 />
                 <input

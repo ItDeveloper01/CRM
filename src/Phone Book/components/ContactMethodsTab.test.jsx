@@ -29,7 +29,10 @@ describe("ContactMethodsTab", () => {
 
     expect(screen.getByText("Phone numbers and email addresses")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Dialing code" })).toBeInTheDocument();
-    expect(screen.getByRole("rowheader", { name: "Primary" })).toBeInTheDocument();
+    // Primary row carries the red mandatory star
+    expect(screen.getByRole("rowheader", { name: "Primary *" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Primary phone number")).toHaveAttribute("aria-required", "true");
+    expect(screen.getByLabelText("Secondary phone number")).not.toHaveAttribute("aria-required");
     expect(screen.getByRole("rowheader", { name: "Secondary" })).toBeInTheDocument();
     expect(screen.getByRole("rowheader", { name: "Work" })).toBeInTheDocument();
     expect(screen.getByRole("rowheader", { name: "Office" })).toBeInTheDocument();
@@ -127,5 +130,33 @@ describe("ContactMethodsTab", () => {
       fireEvent.scroll(window);
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     });
+  });
+
+  test("phone number keeps digits only (typed or pasted text is dropped)", () => {
+    const updatePhoneValue = jest.fn();
+    render(<ContactMethodsTab {...props} updatePhoneValue={updatePhoneValue} />);
+
+    fireEvent.change(screen.getByLabelText("Primary phone number"), {
+      target: { value: "98ab76-54 32x10" },
+    });
+
+    expect(updatePhoneValue).toHaveBeenLastCalledWith("Primary", "number", "9876543210");
+  });
+
+  test("lists every country (no 20 cap) and opens on the saved code", () => {
+    // 30 countries; India (+91, the saved code) is the 26th
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      countryName: `Country ${String(i).padStart(2, "0")}`,
+      countryCode: `C${i}`,
+      mobileCode: `+${200 + i}`,
+    }));
+    many.splice(25, 0, { countryName: "India", countryCode: "IN", mobileCode: "+91" });
+    render(<ContactMethodsTab {...props} countries={many} />);
+
+    fireEvent.focus(screen.getByRole("combobox", { name: /Primary dialing code/ }));
+
+    const listbox = document.getElementById("phonebook-country-options-primary");
+    expect(listbox.querySelectorAll('[role="option"]')).toHaveLength(31);
+    expect(listbox.querySelector('[data-active="true"]')).toHaveTextContent("India");
   });
 });

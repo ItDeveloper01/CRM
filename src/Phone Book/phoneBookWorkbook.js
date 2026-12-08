@@ -195,30 +195,69 @@ const columnName = (index) => {
   return name;
 };
 
+// Subtle, muted palette for every generated workbook (template, export, error report).
+// Soft tinted fills with dark text; only the title bar uses a deep slate.
+const PALETTE = {
+  titleFill: "FF34495E",
+  titleFont: "FFFFFFFF",
+  subtitleFont: "FF5B6B7B",
+  headerFill: "FFEEF2F6",
+  headerFont: "FF2E3F50",
+  border: "FFC9D3DD",
+  reviewFill: "FFE6E8EB",
+  reviewFont: "FF404B57",
+  errorFill: "FFF5E1E1",
+  errorFont: "FF8A3434",
+  duplicateFill: "FFF6EBD9",
+  duplicateFont: "FF8A5A1C",
+};
+const solidFill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+const thinBorder = () => {
+  const side = { style: "thin", color: { argb: PALETTE.border } };
+  return { top: side, left: side, bottom: side, right: side };
+};
+// Title bar (row 1) used by every sheet
+const styleTitleCell = (cell, size = 16, fill = PALETTE.titleFill, font = PALETTE.titleFont) => {
+  cell.font = { bold: true, size, color: { argb: font } };
+  cell.fill = solidFill(fill);
+  cell.alignment = { vertical: "middle" };
+};
+// Column header cells
+const styleHeaderCell = (cell) => {
+  cell.font = { bold: true, color: { argb: PALETTE.headerFont } };
+  cell.fill = solidFill(PALETTE.headerFill);
+  cell.border = thinBorder();
+  cell.alignment = { vertical: "middle", wrapText: true };
+};
+
 const PHONEBOOK_COLUMN_GROUPS = [
   {
     title: "Personal Details",
     start: "Prefix",
     end: "Category",
-    color: "FF1E3A8A",
+    fill: "FFDCE6F0",
+    font: "FF2E4A62",
   },
   {
     title: "Business Ownership Details",
     start: "Company name",
     end: "Website",
-    color: "FF6D28D9",
+    fill: "FFE7E2EE",
+    font: "FF4B3F66",
   },
   {
     title: "Phone and Emails",
     start: "Primary country code",
     end: "Other email",
-    color: "FF047857",
+    fill: "FFDDEBE5",
+    font: "FF2F5D50",
   },
   {
     title: "Emergency Contacts",
     start: "Emergency 1 country code",
     end: "Emergency 3 profession",
-    color: "FFB45309",
+    fill: "FFF2E7D8",
+    font: "FF7A5530",
   },
 ];
 
@@ -226,18 +265,15 @@ const stylePhoneBookHeaders = (sheet, headers) => {
   const endColumn = headers.length;
   const groupRow = sheet.getRow(3);
   groupRow.height = 24;
-  PHONEBOOK_COLUMN_GROUPS.forEach(({ title, start, end, color }) => {
+  PHONEBOOK_COLUMN_GROUPS.forEach(({ title, start, end, fill, font }) => {
     const startColumn = headers.indexOf(start) + 1;
     const endGroupColumn = headers.indexOf(end) + 1;
     sheet.mergeCells(3, startColumn, 3, endGroupColumn);
     const groupCell = sheet.getCell(3, startColumn);
     groupCell.value = title;
-    groupCell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    groupCell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: color },
-    };
+    groupCell.font = { bold: true, color: { argb: font } };
+    groupCell.fill = solidFill(fill);
+    groupCell.border = thinBorder();
     groupCell.alignment = { horizontal: "center", vertical: "middle" };
   });
   if (headers.includes("Import status")) {
@@ -245,27 +281,16 @@ const stylePhoneBookHeaders = (sheet, headers) => {
     sheet.mergeCells(3, startColumn, 3, endColumn);
     const groupCell = sheet.getCell(3, startColumn);
     groupCell.value = "Import Review";
-    groupCell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    groupCell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: "FF475569" },
-    };
+    groupCell.font = { bold: true, color: { argb: PALETTE.reviewFont } };
+    groupCell.fill = solidFill(PALETTE.reviewFill);
+    groupCell.border = thinBorder();
     groupCell.alignment = { horizontal: "center", vertical: "middle" };
   }
 
   const headerRow = sheet.getRow(4);
   headerRow.values = headers;
   headerRow.height = 34;
-  headerRow.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: "FF2563EB" },
-    };
-    cell.alignment = { vertical: "middle", wrapText: true };
-  });
+  headerRow.eachCell(styleHeaderCell);
   return headerRow;
 };
 
@@ -279,28 +304,13 @@ const addPhoneBookReferenceSheet = (workbook, lookupData) => {
   lookupSheet.mergeCells(`A1:${lookupEndColumn}1`);
   lookupSheet.getCell("A1").value =
     "Reference values — use these exact values in editable contact sheets";
-  lookupSheet.getCell("A1").font = {
-    bold: true,
-    size: 15,
-    color: { argb: "FFFFFFFF" },
-  };
-  lookupSheet.getCell("A1").fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: "FF1E3A8A" },
-  };
+  styleTitleCell(lookupSheet.getCell("A1"), 15);
   lookupSheet.getRow(1).height = 26;
   LOOKUP_COLUMNS.forEach(({ key, name, title, column }) => {
     const values = listValues(lookupData?.[key]);
     const header = lookupSheet.getCell(2, column);
     header.value = title;
-    header.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    header.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: "FF2563EB" },
-    };
-    header.alignment = { vertical: "middle", wrapText: true };
+    styleHeaderCell(header);
     values.forEach((value, index) => {
       lookupSheet.getCell(index + 3, column).value = value;
     });
@@ -320,12 +330,38 @@ const addPhoneBookReferenceSheet = (workbook, lookupData) => {
   lookupSheet.autoFilter = `A2:${lookupEndColumn}${referenceEndRow}`;
 };
 
+// Hidden "CityAreas" sheet: one column per city (row 1 = city, rows 2+ = its areas).
+// The Area dropdown looks up the row's City here, so it lists only that city's areas.
+const CITY_AREAS_SHEET = "CityAreas";
+const CITY_AREAS_MAX_ROWS = 200;
+const addCityAreasSheet = (workbook, cityAreas) => {
+  const cities = Object.keys(cityAreas || {});
+  if (!cities.length) return false;
+  const sheet = workbook.addWorksheet(CITY_AREAS_SHEET, { state: "hidden" });
+  cities.forEach((city, index) => {
+    sheet.getCell(1, index + 1).value = city;
+    listValues(cityAreas[city]).forEach((area, row) => {
+      sheet.getCell(row + 2, index + 1).value = area;
+    });
+  });
+  return true;
+};
+// Area list for one row: the areas under the City typed/selected in that row.
+// (A blank or unknown City gives an empty list: choose the City first.)
+const cityAreaFormula = (cityCell) => {
+  const column = `MATCH(${cityCell},${CITY_AREAS_SHEET}!$1:$1,0)-1`;
+  const start = `${CITY_AREAS_SHEET}!$A$2`;
+  return `OFFSET(${start},0,${column},MAX(1,COUNTA(OFFSET(${start},0,${column},${CITY_AREAS_MAX_ROWS},1))),1)`;
+};
+
 const applyPhoneBookDropdowns = (
   sheet,
   headers,
   firstRow,
   lastRow,
+  { dependentAreas = false } = {},
 ) => {
+  const cityColumn = columnName(headers.indexOf("City") + 1);
   LOOKUP_COLUMNS.forEach(({ key, name }) => {
     if (!name) return;
     headers.forEach((header, headerIndex) => {
@@ -345,6 +381,19 @@ const applyPhoneBookDropdowns = (
       if (!needsValidation) return;
 
       const excelColumn = columnName(headerIndex + 1);
+      if (key === "areas" && dependentAreas && headers.includes("City")) {
+        for (let rowNumber = firstRow; rowNumber <= lastRow; rowNumber += 1) {
+          sheet.getCell(`${excelColumn}${rowNumber}`).dataValidation = {
+            type: "list",
+            allowBlank: true,
+            formulae: [cityAreaFormula(`$${cityColumn}${rowNumber}`)],
+            showErrorMessage: true,
+            errorTitle: "Choose an area of the selected city",
+            error: "Select the City first, then pick one of its areas from the dropdown.",
+          };
+        }
+        return;
+      }
       for (let rowNumber = firstRow; rowNumber <= lastRow; rowNumber += 1) {
         sheet.getCell(`${excelColumn}${rowNumber}`).dataValidation = {
           type: "list",
@@ -375,6 +424,7 @@ export const createPhoneBookLookups = ({
   countries: countries.map(countryName).filter(Boolean),
   countryCodes: countries.map(countryMobileCode).filter(Boolean),
   cities: Object.keys(cityAreas),
+  cityAreas,
   areas: [...new Set(Object.values(cityAreas).flat())],
   yesNo: ["Yes", "No"],
   // maritalStatuses: [
@@ -413,22 +463,12 @@ export async function buildPhoneBookWorkbook(rows, lookupData) {
   const endColumn = columnName(PHONEBOOK_WORKBOOK_HEADERS.length);
   sheet.mergeCells(`A1:${endColumn}1`);
   sheet.getCell("A1").value = "Girikand CRM — Phonebook contacts";
-  sheet.getCell("A1").font = {
-    bold: true,
-    size: 16,
-    color: { argb: "FFFFFFFF" },
-  };
-  sheet.getCell("A1").fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: "FF1E3A8A" },
-  };
-  sheet.getCell("A1").alignment = { vertical: "middle" };
+  styleTitleCell(sheet.getCell("A1"), 16);
   sheet.getRow(1).height = 28;
   sheet.mergeCells(`A2:${endColumn}2`);
   sheet.getCell("A2").value =
     "Use the dropdowns where provided. Keep phone country code and number together. Add up to three emergency contacts.";
-  sheet.getCell("A2").font = { italic: true, color: { argb: "FF475569" } };
+  sheet.getCell("A2").font = { italic: true, color: { argb: PALETTE.subtitleFont } };
 
   stylePhoneBookHeaders(sheet, PHONEBOOK_WORKBOOK_HEADERS);
   sheet.autoFilter = `A4:${endColumn}${Math.max(4, rows.length + 4)}`;
@@ -459,11 +499,13 @@ export async function buildPhoneBookWorkbook(rows, lookupData) {
   });
 
   addPhoneBookReferenceSheet(workbook, lookupData);
+  const dependentAreas = addCityAreasSheet(workbook, lookupData?.cityAreas);
   applyPhoneBookDropdowns(
     sheet,
     PHONEBOOK_WORKBOOK_HEADERS,
     5,
     Math.max(1004, rows.length + 4),
+    { dependentAreas },
   );
   return workbook.xlsx.writeBuffer();
 }
@@ -538,7 +580,8 @@ export function mapPhoneBookWorkbookValues(
     companyTypes = [],
     countries = [],
     relationships = [],
-    maritalStatuses = []
+    maritalStatuses = [],
+    cityAreas = {},
   } = {},
 ) {
   const get = (header) => {
@@ -770,6 +813,21 @@ if (maritalStatusLabel && !maritalStatusItem) {
       "Company name is required when Business Ownership Details are provided.",
     );
   }
+  // Area must be one of the chosen City's areas (same rule as the Area dropdown)
+  const city = get("City");
+  const area = get("Area");
+  if (area) {
+    const cityKey = Object.keys(cityAreas || {}).find(
+      (candidate) => normalize(candidate) === normalize(city),
+    );
+    if (!city) throw new Error("Select the City before the Area.");
+    if (
+      cityKey &&
+      !(cityAreas[cityKey] || []).some((item) => normalize(item) === normalize(area))
+    ) {
+      throw new Error(`Area "${area}" is not in ${cityKey}. Choose an area of the selected city.`);
+    }
+  }
   const dateOfBirth = get("Date of birth");
   if (dateOfBirth) {
     const parsedDate = new Date(`${dateOfBirth}T00:00:00`);
@@ -793,8 +851,8 @@ if (maritalStatusLabel && !maritalStatusItem) {
     industry: get("Industry"),
     department: get("Department"),
     customerSince: get("Customer since") || "",
-    city: get("City"),
-    area: get("Area"),
+    city,
+    area,
     // maritalStatus,
     maritalStatus: maritalStatusItem ? (maritalStatusItem.id ?? maritalStatusItem.Id) : null,
     source: get("Source"),
@@ -829,20 +887,11 @@ export async function buildPhoneBookFailureWorkbook(
   const summaryEndColumn = columnName(7);
   summarySheet.mergeCells(`A1:${summaryEndColumn}1`);
   summarySheet.getCell("A1").value = "Phonebook import results";
-  summarySheet.getCell("A1").font = {
-    bold: true,
-    size: 16,
-    color: { argb: "FFFFFFFF" },
-  };
-  summarySheet.getCell("A1").fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: "FF1E3A8A" },
-  };
+  styleTitleCell(summarySheet.getCell("A1"), 16);
   summarySheet.mergeCells(`A2:${summaryEndColumn}2`);
   summarySheet.getCell("A2").value =
     `Created: ${createdCount}  |  Updated: ${updatedCount}  |  Input errors: ${inputErrorCount}  |  Duplicates: ${duplicateCount}`;
-  summarySheet.getCell("A2").font = { bold: true, color: { argb: "FF334155" } };
+  summarySheet.getCell("A2").font = { bold: true, color: { argb: PALETTE.headerFont } };
   summarySheet.getRow(2).height = 24;
   const summaryHeaders = [
     "Issue type",
@@ -856,15 +905,7 @@ export async function buildPhoneBookFailureWorkbook(
   summarySheet.addRow([]);
   const summaryHeaderRow = summarySheet.addRow(summaryHeaders);
   summaryHeaderRow.height = 30;
-  summaryHeaderRow.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: "FF2563EB" },
-    };
-    cell.alignment = { vertical: "middle", wrapText: true };
-  });
+  summaryHeaderRow.eachCell(styleHeaderCell);
   const valueFor = (failure, header) => {
     const key = Object.keys(failure.values || {}).find(
       (candidate) => normalize(candidate) === normalize(header),
@@ -927,21 +968,17 @@ export async function buildPhoneBookFailureWorkbook(
     const reportEndColumn = columnName(reportHeaders.length);
     sheet.mergeCells(`A1:${reportEndColumn}1`);
     sheet.getCell("A1").value = `${name} — correct the row values, then re-import this workbook`;
-    sheet.getCell("A1").font = {
-      bold: true,
-      size: 14,
-      color: { argb: "FFFFFFFF" },
-    };
-    sheet.getCell("A1").fill = {
-      type: "pattern",
-      pattern: "solid",
-      fgColor: { argb: type === "duplicate" ? "FFB45309" : "FFB91C1C" },
-    };
+    styleTitleCell(
+      sheet.getCell("A1"),
+      14,
+      type === "duplicate" ? PALETTE.duplicateFill : PALETTE.errorFill,
+      type === "duplicate" ? PALETTE.duplicateFont : PALETTE.errorFont,
+    );
     sheet.getRow(1).height = 28;
     sheet.mergeCells(`A2:${reportEndColumn}2`);
     sheet.getCell("A2").value =
       "Use dropdowns where provided; lookup values are on the Reference values sheet. Import status and reason are for reference.";
-    sheet.getCell("A2").font = { italic: true, color: { argb: "FF475569" } };
+    sheet.getCell("A2").font = { italic: true, color: { argb: PALETTE.subtitleFont } };
     stylePhoneBookHeaders(sheet, reportHeaders);
     sheet.columns = reportHeaders.map((header) => ({
       width:
@@ -955,6 +992,12 @@ export async function buildPhoneBookFailureWorkbook(
               ? 22
               : 18,
     }));
+    // Same cell formats as the template. Without "@" (text), Excel turns a picked
+    // "+91" into the number 91, which then fails the dropdown's own check.
+    reportHeaders.forEach((header, index) => {
+      if (/date|since/i.test(header)) sheet.getColumn(index + 1).numFmt = "yyyy-mm-dd";
+      if (/phone|country code/i.test(header)) sheet.getColumn(index + 1).numFmt = "@";
+    });
 
     failures
       .filter((failure) => failure.type === type)
@@ -977,12 +1020,14 @@ export async function buildPhoneBookFailureWorkbook(
     sheet.autoFilter = `A4:${reportEndColumn}${Math.max(4, sheet.rowCount)}`;
   });
   addPhoneBookReferenceSheet(workbook, lookupData);
+  const dependentAreas = addCityAreasSheet(workbook, lookupData?.cityAreas);
   reportSheets.forEach((sheet) => {
     applyPhoneBookDropdowns(
       sheet,
       reportHeaders,
       5,
       Math.max(1004, sheet.rowCount),
+      { dependentAreas },
     );
   });
   return workbook.xlsx.writeBuffer();
