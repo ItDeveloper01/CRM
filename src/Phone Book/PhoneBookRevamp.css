@@ -635,6 +635,13 @@
   background: #eef5fb;
 }
 
+/* option highlighted with the arrow keys (or mouse) */
+.phonebook-country-options button[data-active="true"] {
+  color: #1d5b87;
+  background: #dcebf7;
+  box-shadow: inset 2px 0 0 #1d5b87;
+}
+
 .phonebook-country-options button span:last-child {
   flex: 0 0 auto;
   color: #1d5b87;

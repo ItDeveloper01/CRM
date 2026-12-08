@@ -16,14 +16,22 @@ export default function ContactMethodsTab(props) {
   const [countryOpen, setCountryOpen] = useState({});
   const [countryPositions, setCountryPositions] = useState({});
   const [phoneBlurErrors, setPhoneBlurErrors] = useState({});
+  // Highlighted option per row, for keyboard navigation (index in the list).
+  const [countryActive, setCountryActive] = useState({});
   useEffect(() => {
     setCountryQueries({});
     setCountryOpen({});
     setCountryPositions({});
     setPhoneBlurErrors({});
+    setCountryActive({});
   }, [form.id]);
   useEffect(() => {
-    const closeCountryOptions = () => setCountryOpen({});
+    const closeCountryOptions = (event) => {
+      // Scrolling inside the dialing-code list itself must not close it,
+      // otherwise the user can't scroll to pick a country.
+      if (event?.target?.closest?.(".phonebook-country-options")) return;
+      setCountryOpen({});
+    };
     window.addEventListener("scroll", closeCountryOptions, true);
     window.addEventListener("resize", closeCountryOptions);
     return () => {
@@ -45,6 +53,60 @@ export default function ContactMethodsTab(props) {
       [type]: { top, left, width },
     }));
     setCountryOpen((current) => ({ ...current, [type]: true }));
+    setCountryActive((current) => ({ ...current, [type]: 0 }));
+  };
+
+  // Pick a country for a row (mouse click or Enter key).
+  const selectCountry = (type, country) => {
+    updatePhoneValue(type, "countryCode", country.mobileCode);
+    setPhoneBlurErrors((current) => ({ ...current, [type]: {} }));
+    setCountryQueries((current) => ({ ...current, [type]: country.mobileCode }));
+    setCountryOpen((current) => ({ ...current, [type]: false }));
+  };
+
+  // Keyboard: Up/Down move, Enter picks, Escape closes.
+  const handleCountryKeyDown = (event, type, options, optionsId) => {
+    const isOpen = !!countryOpen[type];
+    const count = options.length;
+    const active = Math.min(countryActive[type] ?? 0, Math.max(0, count - 1));
+
+    const moveTo = (index) => {
+      setCountryActive((current) => ({ ...current, [type]: index }));
+      // keep the highlighted option visible in the scrolling list
+      requestAnimationFrame(() => {
+        document
+          .getElementById(`${optionsId}-option-${index}`)
+          ?.scrollIntoView?.({ block: "nearest" });
+      });
+    };
+
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowUp": {
+        event.preventDefault();
+        if (!isOpen) {
+          openCountryOptions(type, event.currentTarget);
+          return;
+        }
+        if (!count) return;
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        moveTo((active + step + count) % count);
+        return;
+      }
+      case "Enter":
+        if (isOpen && count) {
+          event.preventDefault(); // don't submit the form
+          selectCountry(type, options[active]);
+        }
+        return;
+      case "Escape":
+        if (isOpen) {
+          event.preventDefault();
+          setCountryOpen((current) => ({ ...current, [type]: false }));
+        }
+        return;
+      default:
+    }
   };
 
   const filterCountries = (query) => {
@@ -145,6 +207,10 @@ export default function ContactMethodsTab(props) {
               const matches = phoneMatches?.[type] || [];
               const filteredCountries = filterCountries(countryQueries[type] || "");
               const countryOptionsId = `phonebook-country-options-${code.toLowerCase()}`;
+              const activeCountryIndex = Math.min(
+                countryActive[type] ?? 0,
+                Math.max(0, filteredCountries.length - 1),
+              );
               const countryCodeField = type === "Primary"
                 ? "primaryCountryCode"
                 : `phoneCountryCode-${type}`;
@@ -168,6 +234,11 @@ export default function ContactMethodsTab(props) {
                           aria-autocomplete="list"
                           aria-controls={countryOptionsId}
                           aria-expanded={!!countryOpen[type]}
+                          aria-activedescendant={
+                            countryOpen[type] && filteredCountries.length
+                              ? `${countryOptionsId}-option-${activeCountryIndex}`
+                              : undefined
+                          }
                           aria-label={`${type} dialing code (search by country or code)`}
                           aria-invalid={Boolean(countryCodeError)}
                           className={`phonebook-contact-country-select ${
@@ -188,7 +259,12 @@ export default function ContactMethodsTab(props) {
                               [type]: event.target.value,
                             }));
                             setCountryOpen((current) => ({ ...current, [type]: true }));
+                            // typing highlights the first match again
+                            setCountryActive((current) => ({ ...current, [type]: 0 }));
                           }}
+                          onKeyDown={(event) =>
+                            handleCountryKeyDown(event, type, filteredCountries, countryOptionsId)
+                          }
                           onBlur={() => {
                             setCountryOpen((current) => ({ ...current, [type]: false }));
                             setCountryQueries((current) => ({
@@ -223,34 +299,29 @@ export default function ContactMethodsTab(props) {
                             className="phonebook-country-options"
                             id={countryOptionsId}
                             role="listbox"
+                            // Keep focus in the input when the scrollbar is
+                            // dragged, so the list doesn't close on blur.
+                            onMouseDown={(event) => event.preventDefault()}
                             style={{
                               top: countryPositions[type].top,
                               left: countryPositions[type].left,
                               width: countryPositions[type].width,
                             }}
                           >
-                            {filteredCountries.map((country) => (
+                            {filteredCountries.map((country, index) => (
                               <button
                                 key={`${country.countryName}-${country.mobileCode}-${country.countryCode}`}
+                                id={`${countryOptionsId}-option-${index}`}
                                 type="button"
                                 role="option"
+                                tabIndex={-1}
                                 aria-selected={phone.countryCode === country.mobileCode}
+                                data-active={index === activeCountryIndex ? "true" : undefined}
                                 onMouseDown={(event) => event.preventDefault()}
-                                onClick={() => {
-                                  updatePhoneValue(type, "countryCode", country.mobileCode);
-                                  setPhoneBlurErrors((current) => ({
-                                    ...current,
-                                    [type]: {},
-                                  }));
-                                  setCountryQueries((current) => ({
-                                    ...current,
-                                    [type]: country.mobileCode,
-                                  }));
-                                  setCountryOpen((current) => ({
-                                    ...current,
-                                    [type]: false,
-                                  }));
-                                }}
+                                onMouseEnter={() =>
+                                  setCountryActive((current) => ({ ...current, [type]: index }))
+                                }
+                                onClick={() => selectCountry(type, country)}
                               >
                                 <span>{country.countryName}</span>
                                 <span>{country.mobileCode}</span>

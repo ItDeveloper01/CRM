@@ -30,6 +30,7 @@ function CountryCodePicker({
   const [query, setQuery] = useState(null); // null = not editing, show the saved value
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
+  const [active, setActive] = useState(0); // highlighted option (keyboard / hover)
 
   const dialable = useMemo(
     () => countries.filter((country) => country.mobileCode),
@@ -81,6 +82,50 @@ function CountryCodePicker({
     setOpen(false);
   };
 
+  const activeIndex = Math.min(active, Math.max(0, filtered.length - 1));
+  const optionId = (index) => `${optionsId}-option-${index}`;
+
+  // keep the highlighted option visible in the scrolling list
+  const scrollToOption = (index) => {
+    requestAnimationFrame(() => {
+      document.getElementById(optionId(index))?.scrollIntoView?.({ block: "nearest" });
+    });
+  };
+
+  // Keyboard: Up/Down move, Enter picks the highlighted one, Escape closes.
+  const handleKeyDown = (event) => {
+    const count = filtered.length;
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowUp": {
+        event.preventDefault();
+        if (!open) {
+          setOpen(true);
+          return;
+        }
+        if (!count) return;
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        const next = (activeIndex + step + count) % count;
+        setActive(next);
+        scrollToOption(next);
+        return;
+      }
+      case "Enter":
+        if (open && count) {
+          event.preventDefault(); // don't submit the form
+          choose(filtered[activeIndex]);
+        }
+        return;
+      case "Escape":
+        if (open) {
+          event.preventDefault();
+          setOpen(false);
+        }
+        return;
+      default:
+    }
+  };
+
   return (
     <div className="phonebook-country-cell">
       <div className="phonebook-country-picker">
@@ -91,6 +136,7 @@ function CountryCodePicker({
           aria-autocomplete="list"
           aria-controls={optionsId}
           aria-expanded={open}
+          aria-activedescendant={open && filtered.length ? optionId(activeIndex) : undefined}
           aria-label={label}
           aria-invalid={invalid}
           autoComplete="off"
@@ -104,26 +150,22 @@ function CountryCodePicker({
             setQuery(value ?? "");
             setOpen(true);
             event.currentTarget.select(); // typing replaces the old code
+            // start on the saved code (whole list is shown), else on the first one
+            const savedIndex = dialable.findIndex((country) => country.mobileCode === value);
+            setActive(Math.max(0, savedIndex));
+            if (savedIndex > 0) scrollToOption(savedIndex);
           }}
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);
+            setActive(0); // typing highlights the first match
           }}
           onBlur={() => {
             setOpen(false);
             setQuery(null);
             onBlurValidate();
           }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              setOpen(false);
-            } else if (event.key === "ArrowDown") {
-              setOpen(true);
-            } else if (event.key === "Enter" && open && filtered.length === 1) {
-              event.preventDefault();
-              choose(filtered[0]);
-            }
-          }}
+          onKeyDown={handleKeyDown}
         />
         {value && !disabled && (
           <button
@@ -148,6 +190,9 @@ function CountryCodePicker({
               className="phonebook-country-options"
               id={optionsId}
               role="listbox"
+              // keep focus in the input while the scrollbar is dragged,
+              // otherwise the blur closes the list
+              onMouseDown={(event) => event.preventDefault()}
               style={{
                 position: "fixed",
                 top: position.top,
@@ -155,12 +200,16 @@ function CountryCodePicker({
                 width: position.width,
               }}
             >
-              {filtered.map((country) => (
+              {filtered.map((country, index) => (
                 <button
                   key={`${country.countryName}-${country.mobileCode}-${country.countryCode}`}
+                  id={optionId(index)}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={value === country.mobileCode}
+                  data-active={index === activeIndex ? "true" : undefined}
+                  onMouseEnter={() => setActive(index)}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(country)}
                 >
