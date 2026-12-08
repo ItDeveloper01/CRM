@@ -40,7 +40,8 @@ export default function ContactMethodsTab(props) {
     };
   }, []);
 
-  const openCountryOptions = (type, input) => {
+  // startIndex: option to highlight first (the saved code when the full list opens)
+  const openCountryOptions = (type, input, startIndex = 0, optionsId) => {
     const bounds = input.getBoundingClientRect();
     const width = Math.min(280, window.innerWidth - 16);
     const left = Math.max(8, Math.min(bounds.left, window.innerWidth - width - 8));
@@ -53,7 +54,15 @@ export default function ContactMethodsTab(props) {
       [type]: { top, left, width },
     }));
     setCountryOpen((current) => ({ ...current, [type]: true }));
-    setCountryActive((current) => ({ ...current, [type]: 0 }));
+    setCountryActive((current) => ({ ...current, [type]: startIndex }));
+    if (optionsId && startIndex > 0) {
+      // scroll the long list so the saved code is in view
+      requestAnimationFrame(() => {
+        document
+          .getElementById(`${optionsId}-option-${startIndex}`)
+          ?.scrollIntoView?.({ block: "nearest" });
+      });
+    }
   };
 
   // Pick a country for a row (mouse click or Enter key).
@@ -112,7 +121,8 @@ export default function ContactMethodsTab(props) {
   const filterCountries = (query) => {
     const availableCountries = countries || [];
     const trimmedQuery = query.trim();
-    if (!trimmedQuery) return availableCountries.slice(0, 20);
+    // Full list (no 20-item cap) so every code can be reached by scrolling
+    if (!trimmedQuery) return availableCountries;
 
     if (/^[+\d\s()-]+$/.test(trimmedQuery)) {
       const digits = trimmedQuery.replace(/\D/g, "");
@@ -130,8 +140,7 @@ export default function ContactMethodsTab(props) {
           const bIsUS = /united states|usa/i.test(b.countryName || "");
           return Number(bIsUS) - Number(aIsUS) ||
             (a.countryName || "").localeCompare(b.countryName || "");
-        })
-        .slice(0, 20);
+        });
     }
 
     const normalizedQuery = trimmedQuery.toLowerCase();
@@ -140,8 +149,7 @@ export default function ContactMethodsTab(props) {
         country.countryName?.toLowerCase().includes(normalizedQuery) ||
         country.countryCode?.toLowerCase().includes(normalizedQuery) ||
         country.mobileCode?.toLowerCase().includes(normalizedQuery),
-      )
-      .slice(0, 20);
+      );
   };
 
   const rows = [
@@ -183,7 +191,7 @@ export default function ContactMethodsTab(props) {
 
   return (
     <section>
-      <SectionTitle hint="Enter both a country code and phone number, or leave both empty.">
+      <SectionTitle hint="Primary country code and phone are mandatory. For other rows, enter both or leave both empty.">
         Phone numbers and email addresses
       </SectionTitle>
       <div className="phonebook-contact-grid-wrap">
@@ -205,8 +213,13 @@ export default function ContactMethodsTab(props) {
                 (country) => country.mobileCode === phone.countryCode,
               );
               const matches = phoneMatches?.[type] || [];
-              const filteredCountries = filterCountries(countryQueries[type] || "");
               const countryOptionsId = `phonebook-country-options-${code.toLowerCase()}`;
+              // Box still shows the saved code (not a new search): list every country,
+              // like the Emergency contacts picker. Typing filters as before.
+              const countryQuery = countryQueries[type] ?? phone.countryCode ?? "";
+              const showAllCountries =
+                countryQuery.trim() === String(phone.countryCode ?? "").trim();
+              const filteredCountries = filterCountries(showAllCountries ? "" : countryQuery);
               const activeCountryIndex = Math.min(
                 countryActive[type] ?? 0,
                 Math.max(0, filteredCountries.length - 1),
@@ -224,7 +237,17 @@ export default function ContactMethodsTab(props) {
 
               return (
                 <tr key={code}>
-                  <th scope="row">{type}</th>
+                  <th scope="row">
+                    {type}
+                    {type === "Primary" && (
+                      <span
+                        className="phonebook-required-star"
+                        title="Country code and phone are mandatory"
+                      >
+                        {" "}*
+                      </span>
+                    )}
+                  </th>
                   <td>
                     <div className="phonebook-country-cell">
                       <div className="phonebook-country-picker">
@@ -240,6 +263,7 @@ export default function ContactMethodsTab(props) {
                               : undefined
                           }
                           aria-label={`${type} dialing code (search by country or code)`}
+                          aria-required={type === "Primary" ? "true" : undefined}
                           aria-invalid={Boolean(countryCodeError)}
                           className={`phonebook-contact-country-select ${
                             countryCodeError ? "phonebook-input-invalid" : ""
@@ -251,7 +275,17 @@ export default function ContactMethodsTab(props) {
                               ...current,
                               [type]: current[type] ?? phone.countryCode ?? "",
                             }));
-                            openCountryOptions(type, event.currentTarget);
+                            const savedIndex = showAllCountries
+                              ? countries.findIndex(
+                                (country) => country.mobileCode === phone.countryCode,
+                              )
+                              : -1;
+                            openCountryOptions(
+                              type,
+                              event.currentTarget,
+                              Math.max(0, savedIndex),
+                              countryOptionsId,
+                            );
                           }}
                           onChange={(event) => {
                             setCountryQueries((current) => ({
@@ -352,11 +386,14 @@ export default function ContactMethodsTab(props) {
                     <TextInput
                       type="tel"
                       aria-label={`${type} phone number`}
+                      aria-required={type === "Primary" ? "true" : undefined}
                       aria-invalid={Boolean(phoneError)}
                       className={phoneError ? "phonebook-input-invalid" : ""}
+                      inputMode="numeric"
                       value={phone.number || ""}
                       onChange={(event) =>
-                        updatePhoneValue(type, "number", event.target.value)
+                        // Digits only: letters, spaces and symbols are dropped (typed or pasted)
+                        updatePhoneValue(type, "number", event.target.value.replace(/\D/g, ""))
                       }
                       onBlur={() => {
                         validatePhone(type);

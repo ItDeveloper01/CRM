@@ -94,4 +94,14 @@ describe("EmergencyContactsGrid dialing-code list", () => {
     fireEvent.scroll(screen.getByRole("listbox"));
     expect(screen.getByRole("listbox")).toBeInTheDocument();
   });
+
+  test("emergency phone keeps digits only", () => {
+    const { updateValue } = renderGrid();
+
+    fireEvent.change(screen.getByLabelText("Emergency contact 1 phone"), {
+      target: { value: "+91 abc 98765" },
+    });
+
+    expect(updateValue).toHaveBeenLastCalledWith(0, "phone", "9198765");
+  });
 });

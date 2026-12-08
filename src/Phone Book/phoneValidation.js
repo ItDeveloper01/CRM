@@ -31,7 +31,7 @@ export function validatePhonePair(
   if (
     rawCountryCode &&
     (!countryDigits ||
-      countryDigits.length > 3 ||
+      countryDigits.length > 5 ||
       !/^\+?[\d\s()-]+$/.test(rawCountryCode))
   ) {
     return {

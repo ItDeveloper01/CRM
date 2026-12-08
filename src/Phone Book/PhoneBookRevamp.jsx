@@ -270,6 +270,12 @@ companyDetails: blankCompanyDetails(),
 
 const getFullName = (contact) =>
   `${contact.prefix ? `${contact.prefix} ` : ""}${contact.firstName || ""} ${contact.lastName || ""}`.trim();
+// Contact list label: last name first, then first name, then title
+const getListName = (contact) =>
+  [contact.lastName, contact.firstName, contact.prefix]
+    .map((part) => (part || "").trim())
+    .filter(Boolean)
+    .join(", ");
 const getInitials = (contact) =>
   `${contact.firstName?.[0] || ""}${contact.lastName?.[0] || ""}`.toUpperCase() ||
   "?";
@@ -664,6 +670,36 @@ const validateContact = (contact, originalContact, editableTabs) => {
     }
   });
 
+  // Primary phone and its country code are mandatory. The loop above skips
+  // a blank pair, so check it here (also covers saving before touching the tab).
+  // An existing contact that never had a primary phone is not blocked.
+  if (editableTabs.has("contact")) {
+    const primary = contact.phones?.find((phone) => phone.type === "Primary") || {};
+    const originalPrimary = originalContact?.phones?.find(
+      (phone) => phone.type === "Primary",
+    );
+    const legacyWithoutPrimary = originalContact && !originalPrimary?.number?.trim();
+    const alreadyFlagged = (field) => errors.some((error) => error.field === field);
+    if (!legacyWithoutPrimary) {
+      if (!String(primary.countryCode || "").trim() && !alreadyFlagged("primaryCountryCode")) {
+        errors.push({
+          tab: "contact",
+          section: "phones",
+          field: "primaryCountryCode",
+          message: "Primary country code is required.",
+        });
+      }
+      if (!String(primary.number || "").trim() && !alreadyFlagged("primaryPhone")) {
+        errors.push({
+          tab: "contact",
+          section: "phones",
+          field: "primaryPhone",
+          message: "Primary phone number is required.",
+        });
+      }
+    }
+  }
+
   if (editableTabs.has("contact")) {
     const emergencyRows = contact.emergencyContacts || [];
     const filledEmergencyRows = emergencyRows.filter((row) =>
@@ -803,6 +839,7 @@ export default function PhoneBookRevamp({
   const [pendingImportReport, setPendingImportReport] = useState(null);
   const [hasLoadedContacts, setHasLoadedContacts] = useState(false);
   const [cityFilter, setCityFilter] = useState("All");
+  const [branchFilter, setBranchFilter] = useState("All");
   const [sortOrder, setSortOrder] = useState("A-Z");
   const [selectedContactId, setSelectedContactId] = useState(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -1140,6 +1177,7 @@ export default function PhoneBookRevamp({
               c.addresses?.find((a) => a.isPrimary && a.city) ||
               c.primaryAddress
             )?.city === cityFilter) &&
+          (branchFilter === "All" || String(c.homeBranchId ?? "") === branchFilter) &&
           (sourceFilter === "All" || c.source === sourceFilter) &&
           (tagFilter === "All" ||
             [...(c.familyTags || []), ...(c.interests || [])].includes(tagFilter))
@@ -1152,11 +1190,12 @@ export default function PhoneBookRevamp({
             new Date(a.lastContactedAt || 0).getTime()
           );
         }
+        // Sort on the same "Last, First" label the list shows
         return sortOrder === "A-Z"
-          ? getFullName(a).localeCompare(getFullName(b))
-          : getFullName(b).localeCompare(getFullName(a));
+          ? getListName(a).localeCompare(getListName(b))
+          : getListName(b).localeCompare(getListName(a));
       });
-  }, [contacts, search, cityFilter, sortOrder, sourceFilter, tagFilter]);
+  }, [contacts, search, cityFilter, branchFilter, sortOrder, sourceFilter, tagFilter]);
 
   const selectedContact =
     isAdding
@@ -1733,10 +1772,14 @@ export default function PhoneBookRevamp({
       setEditingId(cleaned.id);
       setSelectedContactId(cleaned.id);
       setFormErrors([]);
-      notify(
+      const savedName = [cleaned.prefix, cleaned.firstName, cleaned.lastName]
+        .filter(Boolean)
+        .join(" ");
+      showMessage(
         editingId
-          ? "Contact updated successfully."
-          : "Contact added successfully.",
+          ? `Lead "${savedName}" updated successfully.`
+          : `Lead "${savedName}" saved successfully.`,
+        MESSAGE_TYPES.INFO,
       );
     } catch (error) {
       const validationErrors = getApiValidationErrors(error);
@@ -1903,6 +1946,7 @@ export default function PhoneBookRevamp({
             companyTypes: freshLookups.companyType,
             maritalStatuses: freshLookups.maritalStatuses,
             relationships: freshLookups.relationships,
+            cityAreas: phoneBookCityAreas,
           });
           contact.homeBranchId = branchById.get(String(contact.homeBranchId))?.id ??
             branchById.get(String(contact.homeBranchId))?.Id;
@@ -1977,10 +2021,12 @@ export default function PhoneBookRevamp({
               ...makePayload(contact),
               phone: primary.number,
               countryCode: primary.countryCode,
-              email: contact.emails.find((email) => email.type === "Primary")?.email || "",
+              // Blank email must go as null: the API's [EmailAddress] rejects ""
+              email: contact.emails.find((email) => email.type === "Primary")?.email || null,
               isWhatsApp: primary.whatsapp,
               customerType: contact.customerType,
-              companies: makeCompanyDetailsPayload(contact),
+              // API property is CompanyDetails (was sent as "companies" and dropped)
+              companyDetails: makeCompanyDetailsPayload(contact),
               contactRows: mapFormToGridRows(contact),
               // Logged-in user of this tab creates the imported lead
               createdBy_UserID: sessionUser?.user?.userId,
@@ -2216,7 +2262,7 @@ export default function PhoneBookRevamp({
         <main className="phonebook-workspace">
           <aside className="phonebook-sidebar" aria-label="Contact list">
             <div className="phonebook-sidebar-tools">
-              <label className="phonebook-search">
+              <label className={`phonebook-search ${search ? "is-active" : ""}`}>
                 <span aria-hidden="true">⌕</span>
                 <input
                   value={search}
@@ -2225,7 +2271,21 @@ export default function PhoneBookRevamp({
                   }}
                   placeholder="Search name, phone, email"
                   aria-label="Search contacts"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && search) setSearch("");
+                  }}
                 />
+                {search && (
+                  <button
+                    type="button"
+                    className="phonebook-search-clear"
+                    onClick={() => setSearch("")}
+                    aria-label="Clear search"
+                    title="Clear search"
+                  >
+                    ×
+                  </button>
+                )}
               </label>
               <div className="phonebook-quick-filters">
                 <button
@@ -2233,6 +2293,7 @@ export default function PhoneBookRevamp({
                   className="phonebook-filter-chip is-active"
                   onClick={() => {
                     setCityFilter("All");
+                    setBranchFilter("All");
                     setTagFilter("All");
                     setSourceFilter("All");
                   }}
@@ -2268,6 +2329,25 @@ export default function PhoneBookRevamp({
                     {cities.map((city) => <option key={city} value={city}>{city === "All" ? "All cities" : city}</option>)}
                   </select>
                 </label>
+                {/* Home branch filter: options come from the branch API (GetBranchList) */}
+                <label>
+                  <span className="sr-only">Home branch</span>
+                  <select
+                    value={branchFilter}
+                    onChange={(event) => setBranchFilter(event.target.value)}
+                    aria-label="Filter by home branch"
+                  >
+                    <option value="All">All home branches</option>
+                    {branches.map((branch) => {
+                      const id = String(branch.id ?? branch.Id);
+                      return (
+                        <option key={id} value={id}>
+                          {branch.branch ?? branch.branchName ?? branch.BranchName}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
               </div>
             </div>
 
@@ -2286,6 +2366,11 @@ export default function PhoneBookRevamp({
                 {filteredContacts.map((contact) => {
                   const isSelected = selectedContact?.id === contact.id;
                   const primaryPhone = firstPhone(contact);
+                  const homeBranch = branches.find(
+                    (item) => String(item.id ?? item.Id) === String(contact.homeBranchId),
+                  );
+                  const homeBranchName =
+                    homeBranch?.branch ?? homeBranch?.branchName ?? homeBranch?.BranchName ?? "";
                   return (
                     <div
                       className={`phonebook-contact-row ${isSelected ? "is-selected" : ""}`}
@@ -2305,11 +2390,23 @@ export default function PhoneBookRevamp({
                           </span>
                         )}
                         <span className="phonebook-contact-copy">
-                          <strong>{getFullName(contact)}</strong>
+                          <strong>{getListName(contact)}</strong>
                           <span>{resolvedPermissions.canViewContact ? primaryPhone : "Contact"}</span>
                         </span>
                         <span className="phonebook-contact-meta">
-                          <span>{formatLastContacted(contact.lastContactedAt)}</span>
+                          {/* Home branch sits on the name line, far right */}
+                          {homeBranchName && (
+                            <span
+                              className="phonebook-contact-branch"
+                              title={`Home branch: ${homeBranchName}`}
+                            >
+                              <span className="phonebook-contact-branch-name">{homeBranchName}</span>
+                              <span className="phonebook-contact-branch-caption">Home branch</span>
+                            </span>
+                          )}
+                          {contact.lastContactedAt && (
+                            <span>{formatLastContacted(contact.lastContactedAt)}</span>
+                          )}
                         </span>
                       </button>
                     </div>
@@ -2328,7 +2425,7 @@ export default function PhoneBookRevamp({
                 )}
               </div>
 
-              <nav className="phonebook-alphabet" aria-label="Jump to contact by first name">
+              <nav className="phonebook-alphabet" aria-label="Jump to contact by last name">
                 <button
                   type="button"
                   aria-pressed={!selectedLetter}
@@ -2505,7 +2602,7 @@ export default function PhoneBookRevamp({
                             Cancel
                           </button>
                           <button type="submit" className="phonebook-button phonebook-button-primary">
-                            {isAdding ? "Save contact" : "Save changes"}
+                            {isAdding ? "Save lead" : "Update lead"}
                           </button>
                         </div>
                       )}
