@@ -49,4 +49,83 @@ describe("ContactMethodsTab", () => {
     });
     expect(props.updatePhoneValue).toHaveBeenCalledWith("Primary", "number", "9876500000");
   });
+
+  describe("dialing-code list", () => {
+    // "9" matches all four; sorted by name: Afghanistan, India, Pakistan, Sri Lanka
+    const manyCountries = [
+      { countryName: "India", countryCode: "IN", mobileCode: "+91" },
+      { countryName: "Pakistan", countryCode: "PK", mobileCode: "+92" },
+      { countryName: "Afghanistan", countryCode: "AF", mobileCode: "+93" },
+      { countryName: "Sri Lanka", countryCode: "LK", mobileCode: "+94" },
+    ];
+
+    const openSecondaryList = () => {
+      const updatePhoneValue = jest.fn();
+      render(
+        <ContactMethodsTab
+          {...props}
+          countries={manyCountries}
+          updatePhoneValue={updatePhoneValue}
+        />,
+      );
+      const input = screen.getByRole("combobox", { name: /Secondary dialing code/ });
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: "9" } });
+      return { input, updatePhoneValue };
+    };
+
+    const activeOption = () =>
+      document.querySelector('.phonebook-country-options [data-active="true"]');
+
+    test("Enter picks the first match right after typing", () => {
+      const { input, updatePhoneValue } = openSecondaryList();
+
+      expect(activeOption()).toHaveTextContent("Afghanistan");
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      expect(updatePhoneValue).toHaveBeenCalledWith("Secondary", "countryCode", "+93");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    });
+
+    test("arrow keys move the highlight and wrap around", () => {
+      const { input, updatePhoneValue } = openSecondaryList();
+
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      expect(activeOption()).toHaveTextContent("Pakistan");
+      expect(input).toHaveAttribute("aria-activedescendant", activeOption().id);
+
+      fireEvent.keyDown(input, { key: "ArrowUp" });
+      fireEvent.keyDown(input, { key: "ArrowUp" });
+      fireEvent.keyDown(input, { key: "ArrowUp" });
+      expect(activeOption()).toHaveTextContent("Sri Lanka");
+
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(updatePhoneValue).toHaveBeenCalledWith("Secondary", "countryCode", "+94");
+    });
+
+    test("Escape closes the list without picking", () => {
+      const { input, updatePhoneValue } = openSecondaryList();
+
+      fireEvent.keyDown(input, { key: "Escape" });
+
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(updatePhoneValue).not.toHaveBeenCalledWith(
+        "Secondary",
+        "countryCode",
+        expect.anything(),
+      );
+    });
+
+    test("scrolling the list keeps it open; scrolling the page closes it", () => {
+      openSecondaryList();
+      const list = screen.getByRole("listbox");
+
+      fireEvent.scroll(list);
+      expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+      fireEvent.scroll(window);
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    });
+  });
 });

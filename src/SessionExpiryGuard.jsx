@@ -27,7 +27,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { Clock, Lock, LogOut, RefreshCw } from "lucide-react";
+import {
+  Clock,
+  GripVertical,
+  Lock,
+  LogOut,
+  Maximize2,
+  Minus,
+  RefreshCw,
+} from "lucide-react";
 import config from "./config";
 import { useGetSessionUser } from "./SessionContext";
 import { COLORS } from "./Constants";
@@ -119,11 +127,32 @@ function hasBearer(cfg) {
   return typeof v === "string" && v.startsWith("Bearer ");
 }
 
-function formatCountdown(ms) {
+// Countdown as "4 min 05 sec" (or "25 sec" under a minute) so users can
+// tell minutes from seconds. Units are drawn smaller than the numbers.
+function Countdown({ ms }) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(total / 60);
-  const s = String(total % 60).padStart(2, "0");
-  return `${m}:${s}`;
+  const s = total % 60;
+  const unit = (text) => (
+    <span className="ml-0.5 mr-1.5 text-[0.55em] font-semibold uppercase last:mr-0">
+      {text}
+    </span>
+  );
+  return (
+    <span
+      className="tabular-nums"
+      aria-label={m ? `${m} minutes ${s} seconds` : `${s} seconds`}
+    >
+      {m > 0 && (
+        <>
+          {m}
+          {unit("min")}
+        </>
+      )}
+      {m > 0 ? String(s).padStart(2, "0") : s}
+      {unit("sec")}
+    </span>
+  );
 }
 
 export default function SessionExpiryGuard() {
@@ -158,6 +187,11 @@ export default function SessionExpiryGuard() {
   const [limitReached, setLimitReached] = useState(false);
   const [dismissedToken, setDismissedToken] = useState(null);
   const [logoutAt, setLogoutAt] = useState(null); // time of automatic logout
+  // [draggable-banner] position ({x, y} or null = bottom-right corner)
+  // and minimized state of the "save your work" reminder.
+  const [bannerPos, setBannerPos] = useState(null);
+  const [bannerMin, setBannerMin] = useState(false);
+  const dragRef = useRef(null);
 
   const tokenRef = useRef(token);
   tokenRef.current = token || tokenRef.current;
@@ -329,6 +363,7 @@ export default function SessionExpiryGuard() {
       setError(
         err?.response?.data?.message ||
           err?.response?.data?.Message ||
+          err?.response?.data?.error ||
           "Login failed. Please check your password."
       );
     } finally {
@@ -381,6 +416,41 @@ export default function SessionExpiryGuard() {
   }, [now, logoutAt]);
   // [/session-extension-limit]
 
+  // [draggable-banner] drag the reminder away from buttons it covers.
+  // Buttons inside it keep working; dragging starts anywhere else.
+  const onBannerPointerDown = (e) => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      offX: e.clientX - rect.left,
+      offY: e.clientY - rect.top,
+      w: rect.width,
+      h: rect.height,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+
+  const onBannerPointerMove = (e) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const maxX = Math.max(0, window.innerWidth - d.w);
+    const maxY = Math.max(0, window.innerHeight - d.h);
+    setBannerPos({
+      x: Math.min(Math.max(0, e.clientX - d.offX), maxX),
+      y: Math.min(Math.max(0, e.clientY - d.offY), maxY),
+    });
+  };
+
+  const onBannerPointerUp = (e) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+  // [/draggable-banner]
+
   // ---------------------------------------------------------
   // Render
   // ---------------------------------------------------------
@@ -402,31 +472,68 @@ export default function SessionExpiryGuard() {
 
   const roleColor = ROLE_COLORS[roleName.replace(/\s+/g, "").toLowerCase()] || COLORS.admin;
 
-  // Small reminder in the corner while the user saves their work.
+  // Small reminder while the user saves their work. Starts in the
+  // bottom-right corner; it can be dragged anywhere or minimized so it
+  // never hides a Save button. [draggable-banner]
   if (view === "finalBanner") {
+    const timeLeft = (
+      <strong className="tabular-nums" style={{ color: COLORS.opentext }}>
+        <Countdown ms={remaining} />
+      </strong>
+    );
+    const iconBtn =
+      "flex h-6 w-6 items-center justify-center rounded-md text-slate-500 hover:bg-white/70 hover:text-slate-800";
+
     return (
       <div
-        className="fixed bottom-4 right-4 flex items-center gap-3 rounded-lg border px-4 py-2.5 shadow-lg"
+        className="fixed flex cursor-move touch-none select-none items-center gap-2 rounded-lg border py-2 pl-1.5 pr-2 shadow-lg"
         style={{
           zIndex: 100000,
           backgroundColor: COLORS.yellowbg,
           borderColor: COLORS.yellowborder,
+          ...(bannerPos
+            ? {
+                // keep it on screen if the window was resized after dragging
+                left: Math.min(bannerPos.x, Math.max(0, window.innerWidth - 80)),
+                top: Math.min(bannerPos.y, Math.max(0, window.innerHeight - 48)),
+              }
+            : { right: 16, bottom: 16 }),
         }}
         role="status"
+        title="Drag to move"
+        onPointerDown={onBannerPointerDown}
+        onPointerMove={onBannerPointerMove}
+        onPointerUp={onBannerPointerUp}
+        onPointerCancel={onBannerPointerUp}
       >
-        <Clock size={18} style={{ color: COLORS.opentext }} />
-        <div className="text-sm text-slate-700">
-          Save your work. Logging out in{" "}
-          <strong className="tabular-nums" style={{ color: COLORS.opentext }}>
-            {formatCountdown(remaining)}
-          </strong>
-        </div>
+        <GripVertical size={16} className="shrink-0 text-slate-400" />
+        <Clock size={16} className="shrink-0" style={{ color: COLORS.opentext }} />
+
+        {bannerMin ? (
+          <div className="text-sm">{timeLeft}</div>
+        ) : (
+          <>
+            <div className="text-sm text-slate-700">
+              Save your work. Logging out in {timeLeft}
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="ml-1 cursor-pointer rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"
+            >
+              Log out now
+            </button>
+          </>
+        )}
+
         <button
           type="button"
-          onClick={handleLogout}
-          className="ml-1 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"
+          onClick={() => setBannerMin((m) => !m)}
+          className={`${iconBtn} cursor-pointer`}
+          title={bannerMin ? "Expand" : "Minimize"}
+          aria-label={bannerMin ? "Expand reminder" : "Minimize reminder"}
         >
-          Log out now
+          {bannerMin ? <Maximize2 size={13} /> : <Minus size={14} />}
         </button>
       </div>
     );
@@ -508,7 +615,7 @@ export default function SessionExpiryGuard() {
         className="mt-0.5 text-3xl font-bold tabular-nums leading-tight"
         style={{ color: danger ? COLORS.losttext : COLORS.opentext }}
       >
-        {formatCountdown(ms)}
+        <Countdown ms={ms} />
       </div>
     </div>
   );

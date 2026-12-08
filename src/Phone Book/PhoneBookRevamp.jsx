@@ -1965,6 +1965,8 @@ export default function PhoneBookRevamp({
               customerType: contact.customerType,
               companies: makeCompanyDetailsPayload(contact),
               contactRows: mapFormToGridRows(contact),
+              // Logged-in user of this tab creates the imported lead
+              createdBy_UserID: sessionUser?.user?.userId,
             });
             leadId = savedLead.leadId ?? savedLead.LeadId ?? savedLead.leadID ?? savedLead.LeadID ?? savedLead.id;
             wasCreated = true;
