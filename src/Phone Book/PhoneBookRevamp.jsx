@@ -1630,7 +1630,7 @@ export default function PhoneBookRevamp({
       if (isAdding) {
         const primaryPhone = cleaned.phones.find((phone) => phone.type === "Primary");
         const primaryEmailValue =
-          cleaned.emails.find((email) => email.type === "Primary")?.email || "";
+          cleaned.emails.find((email) => email.type === "Primary")?.email || null;
         const created = await createPhoneBookContact({
           firstName: cleaned.firstName,
           middleName: cleaned.middleName,
