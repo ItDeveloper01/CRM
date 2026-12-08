@@ -141,11 +141,28 @@ const normalizeCompanyDetails = (value) => {
 
 const buildCompanyDetailsPayload = (contact) => {
   const details = normalizeCompanyDetails(contact.companyDetails);
+  // Object.keys(blankCompanyDetails()).forEach((key) => {
+  //   details[key] = String(details[key] ?? "").trim();
+  // });
+
+  // const hasValue = Object.keys(blankCompanyDetails()).some((key) => details[key]);
   Object.keys(blankCompanyDetails()).forEach((key) => {
-    details[key] = String(details[key] ?? "").trim();
+    if (key === "companyType") {
+      details[key] =
+        details[key] !== "" &&
+        details[key] !== null &&
+        details[key] !== undefined
+          ? Number(details[key])
+          : null;
+    } else {
+      details[key] = String(details[key] ?? "").trim();
+    }
   });
 
-  const hasValue = Object.keys(blankCompanyDetails()).some((key) => details[key]);
+  const hasValue = Object.keys(blankCompanyDetails()).some(
+    (key) => details[key] !== "" && details[key] !== null
+  );
+
   return hasValue ? [details] : [];
 };
 
