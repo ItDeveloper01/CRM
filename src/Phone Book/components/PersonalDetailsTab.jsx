@@ -10,12 +10,12 @@ export default function PersonalDetailsTab(props) {
     form, setValue, setCompanyDetail, handlePhotoUpload, inputClass,
     branches = [], branchLoadError = "", cityAreas = {},
     customerTypes = [],
-    maritalStatus =[],
-    companyType =[],
-    companyTypeLoadError="",
+    maritalStatus = [],
+    companyType = [],
+    companyTypeLoadError = "",
     customerTypeLoadError = "",
     maritalStatusLoadError,
-    
+
     getFieldError = () => "",
   } = props;
 
@@ -44,7 +44,15 @@ export default function PersonalDetailsTab(props) {
           Personal details <span className="text-red-500">*</span>
         </SectionTitle>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-          <Field label="Prefix *" className="xl:col-span-1">
+          {/* <Field label="Prefix *" className="xl:col-span-1"> */}
+          <Field label={
+              <>
+                Prefix 
+                <span className="text-red-500">*</span>
+              </>
+            }
+            className="xl:col-span-1"
+          >
             <SelectInput
               aria-required="true"
               {...fieldErrorProps("prefix")}
@@ -67,7 +75,15 @@ export default function PersonalDetailsTab(props) {
             </SelectInput>
             {renderFieldError("prefix")}
           </Field>
-          <Field label="First name *">
+          {/* <Field label="First name *"> */}
+           <Field label={
+              <>
+                First name 
+                <span className="text-red-500">*</span>
+              </>
+            }
+            className="xl:col-span-1"
+          >
             <TextInput
               aria-required="true"
               {...fieldErrorProps("firstName")}
@@ -81,6 +97,7 @@ export default function PersonalDetailsTab(props) {
             {renderFieldError("firstName")}
           </Field>
           <Field label="Middle name">
+            
             <TextInput
               aria-required="true"
               value={form.middleName || ""}
@@ -90,7 +107,15 @@ export default function PersonalDetailsTab(props) {
               placeholder="e.g. Kumar"
             />
           </Field>
-          <Field label="Last name *">
+          {/* <Field label="Last name *"> */}
+          <Field label={
+              <>
+                Last name
+                <span className="text-red-500">*</span>
+              </>
+            }
+            className="xl:col-span-1"
+          >
             <TextInput
               aria-required="true"
               {...fieldErrorProps("lastName")}
@@ -100,7 +125,15 @@ export default function PersonalDetailsTab(props) {
             />
             {renderFieldError("lastName")}
           </Field>
-          <Field label="Gender *">
+          {/* <Field label="Gender *"> */}
+          <Field label={
+              <>
+                Gender
+                <span className="text-red-500">*</span>
+              </>
+            }
+            className="xl:col-span-1"
+          >
             <SelectInput
               aria-required="true"
               {...fieldErrorProps("gender")}
@@ -127,7 +160,15 @@ export default function PersonalDetailsTab(props) {
               max={new Date().toISOString().slice(0, 10)}
             />
           </Field>
-          <Field label="Customer home branch *">
+          {/* <Field label="Customer home branch *"> */}
+          <Field label={
+              <>
+                Customer home branch
+                <span className="text-red-500"> *</span>
+              </>
+            }
+            className="xl:col-span-1"
+          >
             <SelectInput
               aria-required="true"
               {...fieldErrorProps("homeBranchId")}
@@ -203,9 +244,9 @@ export default function PersonalDetailsTab(props) {
                 <option key={x}>{x}</option>
               ))} */}
               {maritalStatus.map((marStat) => (
-              <option key={marStat.id} value={marStat.id}>
-                {marStat.maritalStatusName}
-              </option>
+                <option key={marStat.id} value={marStat.id}>
+                  {marStat.maritalStatusName}
+                </option>
               ))}
 
             </SelectInput>
@@ -294,12 +335,12 @@ export default function PersonalDetailsTab(props) {
               ))} */}
               <option value="">Select Customer Type</option>
 
-              {customerTypes.map((custType) =>(
-                <option 
+              {customerTypes.map((custType) => (
+                <option
                   key={custType.id} value={custType.id}
                 >
                   {custType.customerType}
-                </option> 
+                </option>
               ))}
             </SelectInput>
           </Field>
@@ -335,71 +376,71 @@ export default function PersonalDetailsTab(props) {
                     </div> */}
       </section>
       <section>
-                    <SectionTitle>
-                      {/* Company details{" "} */}
-                      Business Ownership Details{" "}
-                      <span className="font-normal text-slate-400">
-                        (optional)
-                      </span>
-                    </SectionTitle>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                      <Field label="Company name">
-                        <TextInput
-                          value={
-                            form.companyDetails?.companyName || ""
-                            // || form.company ||
-                          }
-                          onChange={(e) => {
-                            setCompanyDetail("companyName", e.target.value);
-                            setValue("companyName", e.target.value);
-                          }}
-                          placeholder="Company / registered name"
-                        />
-                      </Field>
-                      <Field label="Legal / registered company name">
-                        <TextInput
-                          value={form.companyDetails?.legalName || ""}
-                          onChange={(e) =>
-                            setCompanyDetail("legalName", e.target.value)
-                          }
-                          placeholder="Registered legal name"
-                        />
-                      </Field>
-                      <Field label="GST number">
-                        <TextInput
-                          value={form.companyDetails?.gstNumber || ""}
-                          onChange={(e) =>
-                            setCompanyDetail(
-                              "gstNumber",
-                              e.target.value.toUpperCase(),
-                            )
-                          }
-                          placeholder="15-character GSTIN"
-                          maxLength={15}
-                        />
-                      </Field>
-                      <Field label="PAN number">
-                        <TextInput
-                          value={form.companyDetails?.panNumber || ""}
-                          onChange={(e) =>
-                            setCompanyDetail(
-                              "panNumber",
-                              e.target.value.toUpperCase(),
-                            )
-                          }
-                          placeholder="PAN number"
-                          maxLength={10}
-                        />
-                      </Field>
-                      <Field label="Company type">
-                        <SelectInput
-                          value={form.companyDetails?.companyType || ""}
-                          onChange={(e) =>
-                            setCompanyDetail("companyType", e.target.value)
-                          }
-                        >
-                          <option value="">Select company type</option>
-                          {/* {[
+        <SectionTitle>
+          {/* Company details{" "} */}
+          Business Ownership Details{" "}
+          <span className="font-normal text-slate-400">
+            (optional)
+          </span>
+        </SectionTitle>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Field label="Company name">
+            <TextInput
+              value={
+                form.companyDetails?.companyName || ""
+                // || form.company ||
+              }
+              onChange={(e) => {
+                setCompanyDetail("companyName", e.target.value);
+                setValue("companyName", e.target.value);
+              }}
+              placeholder="Company / registered name"
+            />
+          </Field>
+          <Field label="Legal / registered company name">
+            <TextInput
+              value={form.companyDetails?.legalName || ""}
+              onChange={(e) =>
+                setCompanyDetail("legalName", e.target.value)
+              }
+              placeholder="Registered legal name"
+            />
+          </Field>
+          <Field label="GST number">
+            <TextInput
+              value={form.companyDetails?.gstNumber || ""}
+              onChange={(e) =>
+                setCompanyDetail(
+                  "gstNumber",
+                  e.target.value.toUpperCase(),
+                )
+              }
+              placeholder="15-character GSTIN"
+              maxLength={15}
+            />
+          </Field>
+          <Field label="PAN number">
+            <TextInput
+              value={form.companyDetails?.panNumber || ""}
+              onChange={(e) =>
+                setCompanyDetail(
+                  "panNumber",
+                  e.target.value.toUpperCase(),
+                )
+              }
+              placeholder="PAN number"
+              maxLength={10}
+            />
+          </Field>
+          <Field label="Company type">
+            <SelectInput
+              value={form.companyDetails?.companyType || null}
+              onChange={(e) =>
+                setCompanyDetail("companyType", e.target.value)
+              }
+            >
+              <option value="">Select company type</option>
+              {/* {[
                             "Proprietorship",
                             "Partnership",
                             "LLP",
@@ -410,45 +451,45 @@ export default function PersonalDetailsTab(props) {
                           ].map((x) => (
                             <option key={x}>{x}</option>
                           ))} */}
-                        
-                      {companyType.map((comType) => (
-                      <option key={comType.id} value={comType.id}>
-                        {comType.companyTypeName}
-                      </option>
-                      ))}
 
-                        </SelectInput>
-                      </Field>
-                      <Field label="Company email">
-                        <TextInput
-                          type="email"
-                          value={form.companyDetails?.companyEmail || ""}
-                          onChange={(e) =>
-                            setCompanyDetail("companyEmail", e.target.value)
-                          }
-                          placeholder="accounts@company.com"
-                        />
-                      </Field>
-                      <Field label="Company phone">
-                        <TextInput
-                          value={form.companyDetails?.companyPhone || ""}
-                          onChange={(e) =>
-                            setCompanyDetail("companyPhone", e.target.value)
-                          }
-                          placeholder="Company contact number"
-                        />
-                      </Field>
-                      <Field label="Website">
-                        <TextInput
-                          value={form.companyDetails?.website || ""}
-                          onChange={(e) =>
-                            setCompanyDetail("website", e.target.value)
-                          }
-                          placeholder="https://example.com"
-                        />
-                      </Field>
-                    </div>
-                    {/* <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {companyType.map((comType) => (
+                <option key={comType.id} value={comType.id}>
+                  {comType.companyTypeName}
+                </option>
+              ))}
+
+            </SelectInput>
+          </Field>
+          <Field label="Company email">
+            <TextInput
+              type="email"
+              value={form.companyDetails?.companyEmail || ""}
+              onChange={(e) =>
+                setCompanyDetail("companyEmail", e.target.value)
+              }
+              placeholder="accounts@company.com"
+            />
+          </Field>
+          <Field label="Company phone">
+            <TextInput
+              value={form.companyDetails?.companyPhone || ""}
+              onChange={(e) =>
+                setCompanyDetail("companyPhone", e.target.value)
+              }
+              placeholder="Company contact number"
+            />
+          </Field>
+          <Field label="Website">
+            <TextInput
+              value={form.companyDetails?.website || ""}
+              onChange={(e) =>
+                setCompanyDetail("website", e.target.value)
+              }
+              placeholder="https://example.com"
+            />
+          </Field>
+        </div>
+        {/* <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
                       <div>
                         <span className="mb-1.5 block text-sm font-medium text-slate-600">
                           Profile photo
@@ -488,8 +529,8 @@ export default function PersonalDetailsTab(props) {
                         </div>
                       </div>
                     </div> */}
-                  </section>
-                  {/* <section>
+      </section>
+      {/* <section>
                     <SectionTitle>Notes</SectionTitle>
                     <Field label="Additional notes">
                       <textarea

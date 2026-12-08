@@ -1,7 +1,7 @@
 
 // import PhoneField from './PhoneInput';
 import cloneDeep from 'lodash/cloneDeep';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import LeadVisa from './LeadVisa';
 import LeadAirTicketing from './LeadAirTicketing';
 import axios from "axios";
@@ -41,11 +41,12 @@ import { formatHolidayDateForApi, formatHolidayDateForDisplay } from "./Model/Ho
 import { MESSAGE_TYPES } from './Constants';
 import { ConsoleLogger } from '@microsoft/signalr/dist/esm/Utils';
 import { LoadingOverlay } from "./LeadsSharedTable";
+import { MessageType } from '@microsoft/signalr';
 console.log("LeadHolidays =", LeadHolidays);
 
 
 
-export default function LeadsGeneration({ lead, onClose,onSaveSuccess, mode, viewAllLeads = false, isGenerateNewLeadAllowed = true, fullWidth = false }) {
+export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, viewAllLeads = false, isGenerateNewLeadAllowed = true, fullWidth = false }) {
   const [leadObj, setLeadObj] = useState(getEmptyLeadObj());
   const [visadObj, setVisaObj] = useState(getEmptyVisaObj());
   const location = useLocation();
@@ -77,6 +78,11 @@ export default function LeadsGeneration({ lead, onClose,onSaveSuccess, mode, vie
   // const [airTicketingdObj, setAirTicketingLeadObj] = useState(getEmptyAirTicketObj(), );
   const [statusReason, setStatusReason] = useState(false);     // for status popup
   const [isUpdateMode, setIsUpdateMode] = useState(false);
+
+  const [mobileCountryCode, setMobileCountryCode] = useState([]);
+  const [isCodeOpen, setIsCodeOpen] = useState(false);
+  const [codeSearch, setCodeSearch] = useState('');
+  const codeDropdownRef = useRef(null);
   // const [leadCategoryList, setLeadCategoryList] = useState({});
   const [leadCategoriesByUserIdList, setLeadCategoriesByUserIdList] = useState({});
   const selectedCategory = leadCategoriesByUserIdList?.[leadObj.fK_LeadCategoryID] || "-";
@@ -152,6 +158,7 @@ export default function LeadsGeneration({ lead, onClose,onSaveSuccess, mode, vie
   const getCityListMasterEndPoint = config.apiUrl + '/MasterData/GetCityList';
   const getLeadCategoriesByUserId = config.apiUrl + '/TempLead/GetCategoriesUserwise';
   // const getCountryListMasterEndPoint = config.apiUrl + '/MasterData/GetCountryList';
+  const getMobileCountryCodeListMasterEndPoint = config.apiUrl + '/MasterData/GetCountryList?fields=id,countryName,countryCode,mobileCode';
   const [reminderProcessed, setReminderProcessed] = useState(true);// to track if reminder data has been processed to avoid infinite loop when coming from reminder with duplicate mobile no.
   const holidayRef = useRef(null);
 
@@ -340,9 +347,13 @@ export default function LeadsGeneration({ lead, onClose,onSaveSuccess, mode, vie
 
   const mapIncomingLeadToModel = (incomingLead) => {
 
-
+    debugger;
     const newLead = mapObject(lead, getEmptyLeadObj())
-console.log("IN mppping the incoming lead.:" , incomingLead.category.$type?.toLowerCase());
+    console.log("1. API lead:", incomingLead?.mobileCountryCode);
+    console.log("2. Mapped lead:", newLead?.mobileCountryCode);
+    console.log("Mapped Lead Data : ", newLead);
+    newLead.mobileCountryCode = incomingLead.mobileCountryCode || '+91';
+    console.log("IN mppping the incoming lead.:", incomingLead.category.$type?.toLowerCase());
     if (incomingLead.category) {
       switch (incomingLead.category.$type?.toLowerCase()) {
         case "visa": {
@@ -426,7 +437,8 @@ console.log("IN mppping the incoming lead.:" , incomingLead.category.$type?.toLo
           },
           params: {
             assigneeUserID: sessionUser.user.userId,
-            mobile: leadObj.mobileNo
+            mobile: leadObj.mobileNo,
+            mobileCountryCode: leadObj.mobileCountryCode
           }
         });
 
@@ -481,6 +493,7 @@ console.log("IN mppping the incoming lead.:" , incomingLead.category.$type?.toLo
   };
 
   const handleContinueWithNewLead = () => {
+    debugger;
     const mainLead = leadsForPhoneNumber[0]?.mainLead; // DashboardRowDto
 
     const freshLead = getEmptyLeadObj(); // brand-new lead, no leadID carried over
@@ -495,7 +508,7 @@ console.log("IN mppping the incoming lead.:" , incomingLead.category.$type?.toLo
       freshLead.gender = mainLead.gender || '';
       freshLead.birthDate = mainLead.birthDate || null;
       freshLead.mobileNo = mainLead.mobileNo || leadObj.mobileNo || '';
-      freshLead.mobileCountryCode=mainLead.mobileCountryCode;
+      freshLead.mobileCountryCode = mainLead.mobileCountryCode;
       freshLead.emailId = mainLead.emailId || '';
       freshLead.city = mainLead.city || '';
       freshLead.area = mainLead.area || '';
@@ -675,6 +688,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   // Initialize leadObj on prop change
   useEffect(() => {
 
+    // Api data return first here 
     debugger;
 
     if (lead && Object.keys(lead).length > 0) {
@@ -727,35 +741,134 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   //   fetchLeadStatus();
   // }, []);
 
+  // for mobile country code
+  useEffect(() => {
+    // Fetch country codes
+    const fetchMobileCountryCodeList = async () => {
+      try {
+        debugger;
+        //commented on 07.12.2026
+        // const res = await axios.get(getMobileCountryCodeListMasterEndPoint);
+        // setMobileCountryCode(Array.isArray(res.data) ? res.data : res.data?.data || []);
+        const res = await axios.get(getMobileCountryCodeListMasterEndPoint);
+        debugger;
+        const list = Array.isArray(res.data) ? res.data : res.data?.data || [];
 
-  
-useEffect(() => {
-  if (!sessionUser?.token || !sessionUser?.user?.userId) {
-    return;
-  }
+        // +91 (India) sabse upar, baaki country name se A-Z
+        const sorted = [...list].sort((a, b) => {
+          if (a.mobileCode?.trim() === '+91') return -1;
+          if (b.mobileCode?.trim() === '+91') return 1;
+          return (a.countryName || '').localeCompare(b.countryName || '');
+        });
+        setMobileCountryCode(sorted);
 
-  const headers = {
-    Authorization: `Bearer ${sessionUser.token}`,
-  };
 
-  let isMounted = true;
+        // Sirf create mode mein: list ka pehla item (India) default set karo
+        const isEdit = lead && Object.keys(lead).length > 0;
+        if (!isEdit && sorted[0]) {
+          setLeadObj(prev => ({
+            ...prev,
+            mobileCountryId: sorted[0].id,
+            mobileCountryCode: sorted[0].mobileCode.trim(),
+          }));
+        }
 
-  const initializeLookups = async () => {
-    const results = await Promise.allSettled([
-      fetchLeadCategoriesByUserId(headers),
-      fetchEnquiryDetails(headers),
-      fetchLeadStatus(headers),
-    ]);
-
-    results.forEach((result, index) => {
-      if (result.status === "rejected") {
-        console.error(
-          `Lookup initialization failed at index ${index}:`,
-          result.reason
-        );
+      } catch (error) {
+        console.error("Error while fetching country code list.", error);
       }
-    });
+    };
+    fetchMobileCountryCodeList();
+  }, []);
+
+  // Default +91
+  // useEffect(() => {
+  //   debugger;
+  //   if (!leadObj.mobileCountryCode) {
+  //     setLeadObj(prev => ({ ...prev, mobileCountryCode: '+91' }));
+  //   }
+  // }, [leadObj.mobileCountryCode]);
+
+  // dropdown will close after clicking to outside
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (codeDropdownRef.current && !codeDropdownRef.current.contains(e.target)) {
+        setIsCodeOpen(false);
+        setCodeSearch('');
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  debugger;
+  // Selected country (to see name)
+  // const selectedCountryCode = leadObj.mobileCountryCode || '+91';
+  // const selectedMobileCountry = useMemo(
+  //   () =>
+  //     mobileCountryCode.find(c => c.id === leadObj.mobileCountryId) ||
+  //     (selectedCountryCode === '+91'
+  //       ? mobileCountryCode.find(c => c.countryName?.trim().toLowerCase() === 'india')
+  //       : mobileCountryCode.find(c => c.mobileCode?.trim() === selectedCountryCode)),
+  //   [mobileCountryCode, leadObj.mobileCountryId, selectedCountryCode]
+  // );
+  const selectedCountryCode = leadObj.mobileCountryCode || '';
+  // responsible  to display contry name from country code 
+  const selectedMobileCountry = useMemo(
+    () =>
+      mobileCountryCode.find(c => c.id === leadObj.mobileCountryId) ||
+      mobileCountryCode.find(c => c.mobileCode?.trim() === selectedCountryCode),
+    [mobileCountryCode, leadObj.mobileCountryId, selectedCountryCode]
+  );
+
+  // Search filter for country (API order same)
+  const filteredCountryCodes = useMemo(() => {
+    const q = codeSearch.trim().toLowerCase();
+    if (!q) return mobileCountryCode;
+    return mobileCountryCode.filter(c =>
+      c.countryName?.toLowerCase().includes(q) ||
+      c.mobileCode?.replace('+', '').includes(q.replace('+', ''))
+    );
+  }, [mobileCountryCode, codeSearch]);
+
+  // Country select
+  const handleCountryCodeSelect = (country) => {
+    debugger;
+    setLeadObj(prev => ({
+      ...prev,
+      mobileCountryId: country.id,
+      mobileCountryCode: country.mobileCode.trim(),
+    }));
+    setIsCodeOpen(false);
+    setCodeSearch('');
   };
+
+  useEffect(() => {
+    if (!sessionUser?.token || !sessionUser?.user?.userId) {
+      return;
+    }
+
+    const headers = {
+      Authorization: `Bearer ${sessionUser.token}`,
+    };
+
+    let isMounted = true;
+
+    const initializeLookups = async () => {
+      const results = await Promise.allSettled([
+        fetchLeadCategoriesByUserId(headers),
+        fetchEnquiryDetails(headers),
+        fetchLeadStatus(headers),
+      ]);
+
+      results.forEach((result, index) => {
+        if (result.status === "rejected") {
+          console.error(
+            `Lookup initialization failed at index ${index}:`,
+            result.reason
+          );
+        }
+      });
+    };
 
   initializeLookups();
 
@@ -764,6 +877,12 @@ useEffect(() => {
   };
 }, [sessionUser?.token, sessionUser?.user?.userId]);
 
+
+  //To check which mobilecountrycode selected for leadobj 
+  useEffect(() => {
+    debugger;
+    console.log("3. Final leadObj:", leadObj?.mobileCountryCode);
+  }, [leadObj?.mobileCountryCode]);
 
 
   // Set selected lead name whenever leadObj.fK_LeadCategoryID or categories update
@@ -1517,7 +1636,7 @@ useEffect(() => {
           />
         </div>
 
-        <div className='flex gap-4 mb-4'>
+        {/* <div className='flex gap-4 mb-4'>
           <div className='flex flex-col flex-1'>
 
             <label className='label-style'>Mobile Number<span className="text-red-500 text-lg leading-none"> *</span></label>
@@ -1546,8 +1665,114 @@ useEffect(() => {
             )}
             {errors.emailId && !isViewMode && <p className="text-red-500 text-sm">{errors.emailId}</p>}
             {/* change onChange from handleChange  to handleChangeforDropdown to update it in null conditon  */}
+        {/* </div>
+        </div> */}
+        <div className='flex gap-4 mb-4'>
+          <div className='flex flex-col flex-1 min-w-0'>
+            <label className='label-style'>Mobile Number<span className="text-red-500 text-lg leading-none"> *</span></label>
+            {/* {isViewMode ? (
+              <ViewField value={leadObj.mobileNo ? `${selectedCountryCode} ${leadObj.mobileNo}` : ''} />
+            ) : ( */}
+            {isViewMode ? (
+              <div className='flex items-center gap-2 min-w-0'>
+
+                {/* Country Code Box */}
+                <div className='w-20 shrink-0'>
+                  <ViewField value={selectedCountryCode || ''} />
+                </div>
+
+                {/* Country Name - No Box */}
+                {selectedMobileCountry?.countryName && (
+                  <span
+                    className='text-sm text-gray-600 truncate max-w-[90px] shrink-0'
+                    title={selectedMobileCountry.countryName}
+                  >
+                    {selectedMobileCountry.countryName}
+                  </span>
+                )}
+
+                {/* Mobile Number Box */}
+                <div className='flex-1 min-w-0'>
+                  <ViewField value={leadObj.mobileNo || ''} />
+                </div>
+
+              </div>
+            ) : (
+              <div className='flex items-center gap-2 min-w-0'>
+
+                {/* Country code box + list */}
+                <div className='relative shrink-0' ref={codeDropdownRef}>
+                  {console.log("Selected Country Code:", selectedCountryCode)}
+                  {console.log("Code Search:", codeSearch)}
+                  {console.log("Is Code Open:", isCodeOpen)}
+                  <input
+                    type='text'
+                    placeholder='Code'
+                    autoComplete='off'
+                    value={isCodeOpen ? codeSearch : selectedCountryCode}
+                    onFocus={() => setIsCodeOpen(true)}
+                    onChange={(e) => { setCodeSearch(e.target.value); setIsCodeOpen(true); }}
+                    disabled={isCheckingMobile}
+                    className='border-highlight w-20'
+                  />
+
+
+
+                  {isCodeOpen && (
+                    <ul className='absolute left-0 top-full mt-1 z-50 w-72 max-h-64 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg py-1'>
+                      {filteredCountryCodes.length === 0 ? (
+                        <li className='px-4 py-2 text-sm text-gray-500'>No country found</li>
+                      ) : (
+                        filteredCountryCodes.map(c => (
+                          <li
+                            key={c.id}
+                            onMouseDown={(e) => { e.preventDefault(); handleCountryCodeSelect(c); }}
+                            className={`flex items-center justify-between gap-3 px-4 py-2 cursor-pointer text-sm hover:bg-gray-100
+                              ${c.id === selectedMobileCountry?.id ? 'bg-blue-50' : ''}`}
+                          >
+                            <span className='truncate text-gray-700'>{c.countryName}</span>
+                            <span className='font-semibold text-gray-800 shrink-0'>{c.mobileCode?.trim()}</span>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Selected country name - box ke bahar */}
+                {selectedMobileCountry?.countryName && (
+                  <span className='text-sm text-gray-600 truncate max-w-[90px] shrink-0' title={selectedMobileCountry.countryName}>
+                    {selectedMobileCountry.countryName}
+                  </span>
+                )}
+
+                {/* Mobile number - same as before */}
+                <input
+                  name='mobileNo'
+                  placeholder='Mobile Number'
+                  onBlur={handleMobileBlur}
+                  onChange={handleChange}
+                  value={leadObj.mobileNo || ''}
+                  maxLength={10}
+                  disabled={isCheckingMobile}
+                  className={`border-highlight flex-1 min-w-0 ${errors.mobileNo ? "border-red-500" : ""} ${isCheckingMobile ? "cursor-wait opacity-70" : ""}`}
+                />
+              </div>
+            )}
+            {errors.mobileNo && !isViewMode && <p className="text-red-500 text-sm">{errors.mobileNo}</p>}
+          </div>
+
+          <div className='flex flex-col flex-1'>
+            <label className='label-style'>Email</label>
+            {isViewMode ? (
+              <ViewField value={leadObj.emailId} />
+            ) : (
+              <input name='emailId' placeholder='Email Address' type='email' onChange={handleChangeforDropdown} value={leadObj.emailId || ''} className={`border-highlight ${errors.emailId ? "border-red-500" : ""}`} />
+            )}
+            {errors.emailId && !isViewMode && <p className="text-red-500 text-sm">{errors.emailId}</p>}
           </div>
         </div>
+
         <div className='flex gap-4 mb-4'>
           <div className='flex flex-col w-28'>
             <label className='label-style'>Title<span className="text-red-500 text-lg leading-none"> *</span></label>
@@ -1931,7 +2156,7 @@ useEffect(() => {
 
             {/* {errors.FollowUpDate && (<p className="text-red-500 text-sm mt-1 justify-right">{errors.FollowUpDate}</p>)} */}
 
-          {/* </div> */} 
+          {/* </div> */}
 
           {/* Footer */}
 

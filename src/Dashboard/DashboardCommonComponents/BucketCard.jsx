@@ -1862,7 +1862,7 @@ const BucketCard = ({
                     );
 
                 if (templead) {
-                    
+                    debugger;
                     setSelectedLead( templead);
 
                  
