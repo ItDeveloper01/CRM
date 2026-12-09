@@ -39,11 +39,13 @@ export default function PersonalDetailsTab(props) {
 
   return (
     <>
-      <section>
+      {/* Personal details: title outside, fields in a white bordered box,
+          like "Phone numbers and email addresses" on the Phones tab */}
+      <section className="phonebook-personal-section" aria-label="Personal details">
         <SectionTitle>
           Personal details <span className="text-red-500">*</span>
         </SectionTitle>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+        <div className="phonebook-personal-box grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {/* <Field label="Prefix *" className="xl:col-span-1"> */}
           <Field label={
               <>
@@ -292,13 +294,7 @@ export default function PersonalDetailsTab(props) {
               }
             />
           </Field>
-          <Field label="Source">
-            <TextInput
-              value={form.source || ""}
-              onChange={(e) => setValue("source", e.target.value)}
-              placeholder="e.g. Referral"
-            />
-          </Field>
+          {/* Source and User / Customer ID inputs removed (not needed) */}
           {/* <Field label="Assigned agent">
                         <TextInput
                           value={form.assignedAgent || ""}
@@ -308,13 +304,6 @@ export default function PersonalDetailsTab(props) {
                           placeholder="Agent name"
                         />
                       </Field> */}
-          <Field label="User / Customer ID">
-            <TextInput
-              value={form.userId || ""}
-              onChange={(e) => setValue("userId", e.target.value)}
-              placeholder="Internal customer ID"
-            />
-          </Field>
           <Field label="Customer category">
             <SelectInput
               value={form.customerType ?? ""}
@@ -375,7 +364,11 @@ export default function PersonalDetailsTab(props) {
                       </label>
                     </div> */}
       </section>
-      <section>
+      {/* Business ownership: one box with its title inside, styled like Emergency contacts */}
+      <section
+        className="phonebook-details-section phonebook-business-section"
+        aria-label="Business ownership details"
+      >
         <SectionTitle>
           {/* Company details{" "} */}
           Business Ownership Details{" "}
@@ -434,7 +427,9 @@ export default function PersonalDetailsTab(props) {
           </Field>
           <Field label="Company type">
             <SelectInput
-              value={form.companyDetails?.companyType || null}
+              // Always a string: a null value made this select uncontrolled, so it
+              // kept the previous contact's company type on "Add contact"
+              value={String(form.companyDetails?.companyType ?? "")}
               onChange={(e) =>
                 setCompanyDetail("companyType", e.target.value)
               }

@@ -27,8 +27,7 @@ export const PHONEBOOK_WORKBOOK_HEADERS = [
   "City",
   "Area",
   "Marital status",
-  "Source",
-  "Customer ID",
+  // "Source" and "Customer ID" columns removed (no longer used)
   "Category",
   "Company name",
   "Legal / registered company name",
@@ -855,8 +854,6 @@ if (maritalStatusLabel && !maritalStatusItem) {
     area,
     // maritalStatus,
     maritalStatus: maritalStatusItem ? (maritalStatusItem.id ?? maritalStatusItem.Id) : null,
-    source: get("Source"),
-    userId: get("Customer ID"),
     category,
     companyDetails,
     phones: phoneRows.map(({ type, number, countryCode, whatsapp }) => ({

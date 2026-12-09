@@ -304,6 +304,54 @@
   cursor: pointer;
 }
 
+.phonebook-list-filters {
+  align-items: center;
+}
+
+/* A dropdown that is filtering the list is tinted blue */
+.phonebook-list-filters label.is-filtered {
+  color: #1d5b87;
+  font-weight: 600;
+  background: #e8f1fb;
+  border-color: #b9d3ea;
+}
+
+.phonebook-list-filters label.is-filtered select {
+  color: #1d5b87;
+  font-weight: 600;
+}
+
+/* Clear filters: quiet when nothing is filtered, solid blue when filters are on */
+.phonebook-clear-filters {
+  min-height: 1.9rem;
+  padding: 0.35rem 0.7rem;
+  color: #9aa6b1;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px dashed #d5dee6;
+  border-radius: 8px;
+  cursor: not-allowed;
+}
+
+.phonebook-clear-filters.is-active {
+  color: #ffffff;
+  background: #1d5b87;
+  border: 1px solid #1d5b87;
+  cursor: pointer;
+}
+
+.phonebook-clear-filters.is-active:hover {
+  background: #174a6e;
+}
+
+.phonebook-filtered-note {
+  color: #1d5b87;
+  font-weight: 650;
+}
+
 .phonebook-selection-bar {
   display: flex;
   align-items: center;
@@ -630,8 +678,7 @@
 }
 
 .phonebook-contact-country-select:focus {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgb(219 234 254);
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 50%);
 }
 
 .phonebook-input-invalid {
@@ -640,6 +687,9 @@
 
 .phonebook-country-cell {
   display: flex;
+  /* wrap so an error message (flex-basis: 100%) drops below the code box,
+     the same place the phone number's error shows */
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   gap: 0.35rem;
@@ -1089,13 +1139,21 @@
   font-size: 0.95rem;
 }
 
+/* Keyboard outline for buttons and links only. Inputs used to get it too,
+   on top of their own ring, which showed as a double line. */
 .phonebook-revamp button:focus-visible,
-.phonebook-revamp a:focus-visible,
-.phonebook-revamp input:focus-visible,
-.phonebook-revamp select:focus-visible,
-.phonebook-revamp textarea:focus-visible {
+.phonebook-revamp a:focus-visible {
   outline: 2px solid #6ba3ca;
   outline-offset: 2px;
+}
+
+/* Inputs focus like the Lead generation form (.border-highlight in LeadStyle.css):
+   no outline, one 2px blue ring (Tailwind's default ring-2 colour). */
+.phonebook-revamp input:focus,
+.phonebook-revamp select:focus,
+.phonebook-revamp textarea:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 50%);
 }
 
 @media (max-width: 900px) {
@@ -1311,4 +1369,41 @@
     height: 2rem;
     font-size: 0.72rem;
   }
+}
+
+/* Business Ownership Details (Details tab): one box with the title inside,
+   same shape as the Emergency contacts section but in the app's blue theme
+   (grey is kept for Emergency). */
+.phonebook-details-section {
+  padding: 8px 10px 10px;
+  background: #eef5fb;
+  border: 1px solid #b9d3ea;
+  border-left: 3px solid #1d5b87;
+  border-radius: 6px;
+}
+
+.phonebook-business-section {
+  margin-top: 12px;
+}
+
+/* Personal details: title outside, fields in a white bordered box,
+   the same look as "Phone numbers and email addresses" (.phonebook-contact-grid-wrap) */
+.phonebook-personal-box {
+  padding: 0.75rem;
+  background: #ffffff;
+  border: 1px solid #e2e8ed;
+  border-radius: 10px;
+}
+
+/* title inside the box, like "Emergency contacts" */
+.phonebook-details-section h3 {
+  color: #1d5b87;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* inputs stay white on the tinted box */
+.phonebook-details-section input,
+.phonebook-details-section select {
+  background-color: #ffffff;
 }
