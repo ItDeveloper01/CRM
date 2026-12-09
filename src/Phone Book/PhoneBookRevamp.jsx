@@ -39,6 +39,8 @@ import {
   PHONEBOOK_TYPES,
 } from "./phoneBookWorkbook";
 import "./PhoneBookRevamp.css";
+// Same wait cursor / spinner overlay used across the app (Lead form, dashboards, lists)
+import { LoadingOverlay } from "../LeadsSharedTable";
 
 const STORAGE_KEY = "phonebook_contacts_v1";
 const readCachedPhoneBookContacts = () => {
@@ -486,8 +488,7 @@ const phoneBookWorkbookRow = (
       maritalStatusItem?.MaritalStatus ??
       "",
     // || maritalStatusItem?.maritalStatus
-    Source: contact.source || "",
-    "Customer ID": contact.userId || "",
+    // Source and Customer ID removed from the workbook (no longer used)
     Category: contact.category || "",
     "Company name": contact.companyDetails?.companyName || "",
     "Legal / registered company name": contact.companyDetails?.legalName || "",
@@ -818,6 +819,15 @@ export default function PhoneBookRevamp({
   const [selectedLetter, setSelectedLetter] = useState("");
   const [totalContacts, setTotalContacts] = useState(0);
   const [isLoadingContacts, setIsLoadingContacts] = useState(false);
+  // Wait overlay for API calls. A counter, so overlapping calls keep it up
+  // until the last one finishes.
+  const [waitCount, setWaitCount] = useState(0);
+  const [waitLabel, setWaitLabel] = useState("Loading...");
+  const beginWait = (label) => {
+    setWaitLabel(label);
+    setWaitCount((count) => count + 1);
+  };
+  const endWait = () => setWaitCount((count) => Math.max(0, count - 1));
   const [contactsError, setContactsError] = useState("");
   const [branches, setBranches] = useState([]);
   const [branchLoadError, setBranchLoadError] = useState("");
@@ -848,7 +858,8 @@ export default function PhoneBookRevamp({
   const [activeTab, setActiveTab] = useState("details");
   const [toast, setToast] = useState("");
   const [formErrors, setFormErrors] = useState([]);
-  const [tagFilter, setTagFilter] = useState("All");
+  // Tag filter removed (not used right now); country-code filter added
+  const [countryCodeFilter, setCountryCodeFilter] = useState("All");
   const [sourceFilter, setSourceFilter] = useState("All");
   const [familyTagInput, setFamilyTagInput] = useState("");
   const [interestInput, setInterestInput] = useState("");
@@ -898,9 +909,22 @@ export default function PhoneBookRevamp({
     debugger;
     let active = true;
     const controller = new AbortController();
+    // Wait overlay for the first page (initial load, A-Z letter); not while
+    // typing a search, so the user can keep typing
+    let waitOpen = false;
+    const closeWait = () => {
+      if (!waitOpen) return;
+      waitOpen = false;
+      setWaitCount((count) => Math.max(0, count - 1));
+    };
     const timeout = window.setTimeout(async () => {
       setIsLoadingContacts(true);
       setContactsError("");
+      if (!search.trim()) {
+        waitOpen = true;
+        setWaitLabel("Loading contacts...");
+        setWaitCount((count) => count + 1);
+      }
       try {
         debugger;
         const pageSize = 200;
@@ -914,6 +938,7 @@ export default function PhoneBookRevamp({
         let leads = firstPage.items;
         setContacts(leads.map((lead) => mapLeadToContact(lead, cachedContacts)));
         setTotalContacts(firstPage.totalCount);
+        closeWait(); // list is usable; later pages load in the background
 
         const pageCount = Math.ceil(firstPage.totalCount / pageSize);
         for (let currentPage = 2; currentPage <= pageCount; currentPage += 1) {
@@ -933,12 +958,14 @@ export default function PhoneBookRevamp({
           setContactsError(error.message || "Unable to load contacts from the CRM.");
         }
       } finally {
+        closeWait();
         if (active) setIsLoadingContacts(false);
       }
     }, search.trim() ? 250 : 0);
 
     return () => {
       active = false;
+      closeWait();
       window.clearTimeout(timeout);
       controller.abort();
     };
@@ -1139,14 +1166,24 @@ export default function PhoneBookRevamp({
     ],
     [contacts],
   );
-  const tags = useMemo(
-    () =>
-      [...new Set(contacts.flatMap((contact) => [
-        ...(contact.familyTags || []),
-        ...(contact.interests || []),
-      ]))].sort(),
-    [contacts],
-  );
+  // Country-code filter options: only codes present on the contacts' primary
+  // phones, sorted by number, labelled with the country when the code is unique
+  const countryCodeOptions = useMemo(() => {
+    const codes = [...new Set(
+      contacts
+        .map((contact) => firstPhoneDetails(contact)?.countryCode?.trim())
+        .filter(Boolean),
+    )];
+    return codes
+      .sort((a, b) => Number(a.replace(/\D/g, "")) - Number(b.replace(/\D/g, "")))
+      .map((code) => {
+        const named = countries.filter((country) => country.mobileCode === code);
+        return {
+          code,
+          label: named.length === 1 ? `${code} ${named[0].countryName}` : code,
+        };
+      });
+  }, [contacts, countries]);
   const sources = useMemo(
     () => [...new Set(contacts.map((contact) => contact.source).filter(Boolean))].sort(),
     [contacts],
@@ -1179,8 +1216,8 @@ export default function PhoneBookRevamp({
             )?.city === cityFilter) &&
           (branchFilter === "All" || String(c.homeBranchId ?? "") === branchFilter) &&
           (sourceFilter === "All" || c.source === sourceFilter) &&
-          (tagFilter === "All" ||
-            [...(c.familyTags || []), ...(c.interests || [])].includes(tagFilter))
+          (countryCodeFilter === "All" ||
+            firstPhoneDetails(c)?.countryCode?.trim() === countryCodeFilter)
         );
       })
       .sort((a, b) => {
@@ -1195,7 +1232,25 @@ export default function PhoneBookRevamp({
           ? getListName(a).localeCompare(getListName(b))
           : getListName(b).localeCompare(getListName(a));
       });
-  }, [contacts, search, cityFilter, branchFilter, sortOrder, sourceFilter, tagFilter]);
+  }, [contacts, search, cityFilter, branchFilter, sortOrder, sourceFilter, countryCodeFilter]);
+
+  // How many filters are narrowing the list (search, dropdowns, A-Z letter)
+  const activeFilterCount = [
+    search.trim(),
+    cityFilter !== "All",
+    branchFilter !== "All",
+    countryCodeFilter !== "All",
+    sourceFilter !== "All",
+    selectedLetter,
+  ].filter(Boolean).length;
+  const clearAllFilters = () => {
+    setSearch("");
+    setCityFilter("All");
+    setBranchFilter("All");
+    setCountryCodeFilter("All");
+    setSourceFilter("All");
+    setSelectedLetter("");
+  };
 
   const selectedContact =
     isAdding
@@ -1240,6 +1295,20 @@ export default function PhoneBookRevamp({
 
     setEmergencyContactsLoadedId("");
     setEmergencyContactsLoadError("");
+    // Wait overlay until both detail calls have finished
+    let pendingCalls = sessionUser?.token ? 2 : 1;
+    let waitOpen = true;
+    const closeWait = () => {
+      if (!waitOpen) return;
+      waitOpen = false;
+      setWaitCount((count) => Math.max(0, count - 1));
+    };
+    const callDone = () => {
+      pendingCalls -= 1;
+      if (pendingCalls <= 0) closeWait();
+    };
+    setWaitLabel("Loading contact details...");
+    setWaitCount((count) => count + 1);
     getPhoneBookContactGrid(leadId, controller.signal)
       .then((rows) => {
         if (!active) return;
@@ -1259,7 +1328,8 @@ export default function PhoneBookRevamp({
         if (active && error.name !== "AbortError") {
           setToast(error.message || "Unable to load phone and email details.");
         }
-      });
+      })
+      .finally(callDone);
 
     if (!sessionUser?.token) {
       setEmergencyContactsLoadError("User authentication is required to load emergency contacts.");
@@ -1282,11 +1352,13 @@ export default function PhoneBookRevamp({
               error.message || "Unable to load emergency contacts.",
             );
           }
-        });
+        })
+        .finally(callDone);
     }
 
     return () => {
       active = false;
+      closeWait();
       controller.abort();
     };
   }, [selectedContactIdForGrid, isAdding, sessionUser?.token]);
@@ -1664,6 +1736,7 @@ export default function PhoneBookRevamp({
       primaryAddress,
       officeAddress,
     };
+    beginWait(editingId ? "Updating lead..." : "Saving lead...");
     try {
        const companyDetails = buildCompanyDetailsPayload(cleaned);  
       if (isAdding) {
@@ -1796,11 +1869,14 @@ export default function PhoneBookRevamp({
           : error.message || "Unable to save this contact.",
         validationErrors.length ? MESSAGE_TYPES.WARNING : MESSAGE_TYPES.ERROR,
       );
+    } finally {
+      endWait();
     }
   };
   const exportContacts = async () => {
     debugger;
     if (!resolvedPermissions.canExportContacts) return;
+    beginWait("Exporting contacts...");
     try {
       const freshLookups = await loadFreshPhoneBookLookups(sessionUser?.token);
       let totalCount = 0;
@@ -1862,10 +1938,13 @@ export default function PhoneBookRevamp({
         error.message || "Unable to export the complete phonebook.",
         MESSAGE_TYPES.ERROR,
       );
+    } finally {
+      endWait();
     }
   };
   const downloadImportTemplate = async () => {
     if (!resolvedPermissions.canImportContacts) return;
+    beginWait("Preparing template...");
     try {
       const freshLookups = await loadFreshPhoneBookLookups(sessionUser?.token);
       const workbook = await buildPhoneBookWorkbook(
@@ -1886,6 +1965,8 @@ export default function PhoneBookRevamp({
         error.message || "Unable to create the phonebook import template.",
         MESSAGE_TYPES.ERROR,
       );
+    } finally {
+      endWait();
     }
   };
   const importContacts = async (event) => {
@@ -1893,6 +1974,7 @@ export default function PhoneBookRevamp({
     const file = event.target.files?.[0];
     if (!file) return;
     const fileInput = event.target;
+    beginWait("Importing contacts...");
     try {
       const freshLookups = await loadFreshPhoneBookLookups(sessionUser?.token);
       const records = await parsePhoneBookWorkbook(await file.arrayBuffer());
@@ -1987,11 +2069,13 @@ export default function PhoneBookRevamp({
             const duplicateName =
               match.fullName || match.FullName || existingName;
             if (duplicatePolicy === null) {
-              duplicatePolicy = (await requestDuplicateConfirmation(
+              // Take the overlay off while the Yes/No question is on screen
+              endWait();
+              const overwrite = await requestDuplicateConfirmation(
                 `Primary phone ${primary.countryCode} ${primary.number} already belongs to ${duplicateName || `lead ${leadId}`}.\n\nThis decision applies to all duplicate primary phones in this workbook. Choose Yes to overwrite all matching leads, or No to skip all duplicate rows.`,
-              ))
-                ? "overwrite"
-                : "skip";
+              );
+              beginWait("Importing contacts...");
+              duplicatePolicy = overwrite ? "overwrite" : "skip";
             }
             if (duplicatePolicy === "skip") {
               failures.push({
@@ -2157,6 +2241,7 @@ export default function PhoneBookRevamp({
         MESSAGE_TYPES.ERROR,
       );
     } finally {
+      endWait();
       fileInput.value = "";
     }
   };
@@ -2207,6 +2292,7 @@ export default function PhoneBookRevamp({
 
   return (
     <div className="phonebook-revamp">
+      <LoadingOverlay visible={waitCount > 0} label={waitLabel} />
       <div className="phonebook-shell">
         <header className="phonebook-header">
           <div className="phonebook-heading">
@@ -2294,26 +2380,22 @@ export default function PhoneBookRevamp({
                   onClick={() => {
                     setCityFilter("All");
                     setBranchFilter("All");
-                    setTagFilter("All");
+                    setCountryCodeFilter("All");
                     setSourceFilter("All");
                   }}
                 >
                   My contacts
                 </button>
-                <label className="phonebook-filter-select">
-                  <span className="sr-only">Filter by tag</span>
-                  <select value={tagFilter} onChange={(event) => setTagFilter(event.target.value)}>
-                    <option value="All">Tag</option>
-                    {tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
-                  </select>
-                </label>
-                <label className="phonebook-filter-select">
-                  <span className="sr-only">Filter by source</span>
-                  <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
-                    <option value="All">Source</option>
-                    {sources.map((source) => <option key={source} value={source}>{source}</option>)}
-                  </select>
-                </label>
+                {/* Source is no longer captured: only show this filter if old data has sources */}
+                {sources.length > 0 && (
+                  <label className="phonebook-filter-select">
+                    <span className="sr-only">Filter by source</span>
+                    <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}>
+                      <option value="All">Source</option>
+                      {sources.map((source) => <option key={source} value={source}>{source}</option>)}
+                    </select>
+                  </label>
+                )}
                 <button
                   type="button"
                   className={`phonebook-filter-chip ${sortOrder === "recent" ? "is-active" : ""}`}
@@ -2323,14 +2405,14 @@ export default function PhoneBookRevamp({
                 </button>
               </div>
               <div className="phonebook-list-filters">
-                <label>
+                <label className={cityFilter !== "All" ? "is-filtered" : ""}>
                   <span className="sr-only">City</span>
                   <select value={cityFilter} onChange={(event) => setCityFilter(event.target.value)}>
                     {cities.map((city) => <option key={city} value={city}>{city === "All" ? "All cities" : city}</option>)}
                   </select>
                 </label>
                 {/* Home branch filter: options come from the branch API (GetBranchList) */}
-                <label>
+                <label className={branchFilter !== "All" ? "is-filtered" : ""}>
                   <span className="sr-only">Home branch</span>
                   <select
                     value={branchFilter}
@@ -2348,6 +2430,32 @@ export default function PhoneBookRevamp({
                     })}
                   </select>
                 </label>
+                {/* Country code: only codes used on the listed contacts' primary phones */}
+                <label className={countryCodeFilter !== "All" ? "is-filtered" : ""}>
+                  <span className="sr-only">Country code</span>
+                  <select
+                    value={countryCodeFilter}
+                    onChange={(event) => setCountryCodeFilter(event.target.value)}
+                    aria-label="Filter by country code"
+                  >
+                    <option value="All">All country codes</option>
+                    {countryCodeOptions.map(({ code, label }) => (
+                      <option key={code} value={code}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+                {/* One button to clear every filter; shows how many are on */}
+                <button
+                  type="button"
+                  className={`phonebook-clear-filters ${activeFilterCount ? "is-active" : ""}`}
+                  onClick={clearAllFilters}
+                  disabled={!activeFilterCount}
+                  title={activeFilterCount ? "Clear all filters" : "No filters applied"}
+                >
+                  {activeFilterCount
+                    ? `Clear filters (${activeFilterCount})`
+                    : "Clear filters"}
+                </button>
               </div>
             </div>
 
@@ -2456,7 +2564,12 @@ export default function PhoneBookRevamp({
               </nav>
             </div>
             <footer className="phonebook-sidebar-footer">
-              <span>Showing {filteredContacts.length} of {totalContacts} contacts</span>
+              <span>
+                Showing {filteredContacts.length} of {totalContacts} contacts
+                {activeFilterCount > 0 && (
+                  <strong className="phonebook-filtered-note"> (filtered)</strong>
+                )}
+              </span>
             </footer>
           </aside>
 

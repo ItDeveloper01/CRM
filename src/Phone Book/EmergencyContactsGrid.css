@@ -53,11 +53,11 @@
   border-radius: 4px;
 }
 
+/* focus like the Lead generation form: no outline, one 2px blue ring */
 .phonebook-emergency-row input:focus,
 .phonebook-emergency-row select:focus {
   outline: none;
-  border-color: #d46a6a;
-  box-shadow: 0 0 0 2px rgba(212, 106, 106, 0.2);
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 50%);
 }
 
 .phonebook-emergency-row [aria-invalid="true"],

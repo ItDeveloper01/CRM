@@ -9,12 +9,14 @@ export function Field({ label, children, className = "" }) {
   );
 }
 
+// Inputs focus like the Lead generation form (.border-highlight in LeadStyle.css):
+// grey border, no outline, one 2px blue ring (Tailwind default ring colour).
 export function TextInput({ className = "", ...props }) {
-  return <input {...props} className={`w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-2 focus:ring-blue-100 ${className}`} />;
+  return <input {...props} className={`w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 transition placeholder:text-slate-400 focus:outline-none focus:ring-2 ${className}`} />;
 }
 
 export function SelectInput({ children, className = "", ...props }) {
-  return <select {...props} className={`w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 ${className}`}>{children}</select>;
+  return <select {...props} className={`w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 focus:outline-none focus:ring-2 ${className}`}>{children}</select>;
 }
 
 export function SectionTitle({ children, hint }) {

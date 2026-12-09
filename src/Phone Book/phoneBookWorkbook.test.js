@@ -68,6 +68,8 @@ test("workbook provides titled headers, lookup dropdowns, and parses all rows", 
   expect(referenceSheet.getCell("H3").value).toBe("Pune");
   expect(referenceSheet.getCell("I3").value).toBe("Kothrud");
   expect(referenceSheet.getCell("M3").value).toBe("Private Limited");
+  expect(PHONEBOOK_WORKBOOK_HEADERS).not.toContain("Source");
+  expect(PHONEBOOK_WORKBOOK_HEADERS).not.toContain("Customer ID");
   expect(PHONEBOOK_WORKBOOK_HEADERS).not.toContain("Home branch ID");
   expect(PHONEBOOK_WORKBOOK_HEADERS).not.toContain("Customer type ID");
   expect(PHONEBOOK_WORKBOOK_HEADERS).not.toContain("Marital Status ID");
