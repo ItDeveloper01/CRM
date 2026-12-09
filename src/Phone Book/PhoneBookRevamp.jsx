@@ -488,8 +488,7 @@ const phoneBookWorkbookRow = (
       maritalStatusItem?.MaritalStatus ??
       "",
     // || maritalStatusItem?.maritalStatus
-    // Source and Customer ID removed from the workbook (no longer used)
-    Category: contact.category || "",
+    // Source, Customer ID and Category removed from the workbook (no longer used)
     "Company name": contact.companyDetails?.companyName || "",
     "Legal / registered company name": contact.companyDetails?.legalName || "",
     "GST number": contact.companyDetails?.gstNumber || "",
@@ -2160,7 +2159,7 @@ export default function PhoneBookRevamp({
                 ? [createBlankEmergencyContact()]
                 : contact.emergencyContacts,
           };
-          importedContacts.push({ contact: importedContact, wasCreated });
+          importedContacts.push({ contact: importedContact, wasCreated, sourceRow, sourceSheet });
           if (wasCreated) createdCount += 1;
         } catch (error) {
           if (savedLead && leadId != null) {
@@ -2177,6 +2176,9 @@ export default function PhoneBookRevamp({
                   : emergencyContactsBeforeImport,
               },
               wasCreated,
+              sourceRow,
+              sourceSheet,
+              partial: true,
             });
             if (wasCreated) createdCount += 1;
           }
@@ -2205,11 +2207,52 @@ export default function PhoneBookRevamp({
         });
         if (createdCount) setTotalContacts((count) => count + createdCount);
       }
-      if (failures.length) {
+      // Report is offered after every import: imported rows (to cross-check)
+      // plus re-importable error / duplicate sheets when some rows failed.
+      if (failures.length || importedContacts.length) {
         const updatedCount = importedContacts.length - createdCount;
+        const branchNameById = new Map(
+          (freshLookups.branches || []).map((branch) => [
+            String(branch.id ?? branch.Id),
+            branch.branch ?? branch.branchName ?? branch.BranchName ?? "",
+          ]),
+        );
+        const filledCount = (list, key) =>
+          (Array.isArray(list) ? list : []).filter((item) => String(item?.[key] ?? "").trim()).length;
+        const importedRows = importedContacts.map(
+          ({ contact, wasCreated, sourceRow, sourceSheet, partial }) => {
+            const phone = firstPhoneDetails(contact);
+            return {
+              result: wasCreated ? "Created" : "Updated",
+              leadId: contact.id,
+              name: getListName(contact),
+              phone: phone ? [phone.countryCode, phone.number].filter(Boolean).join(" ") : "",
+              email: primaryEmail(contact) === "—" ? "" : primaryEmail(contact),
+              city: contact.city || "",
+              address: [contact.area, contact.city]
+                .map((part) => String(part ?? "").trim())
+                .filter(Boolean)
+                .join(", "),
+              homeBranch: branchNameById.get(String(contact.homeBranchId)) || "",
+              // Sections imported for this lead (what was actually saved)
+              partial: Boolean(partial),
+              phones: filledCount(contact.phones, "number"),
+              emails: filledCount(contact.emails, "email"),
+              companies: String(contact.companyDetails?.companyName ?? "").trim() ? 1 : 0,
+              emergencyContacts: (contact.emergencyContacts || []).filter(
+                (row) => String(row?.phone ?? "").trim() || String(row?.relativeName ?? "").trim(),
+              ).length,
+              sourceSheet,
+              sourceRow,
+              note: partial ? "Lead saved, but some details did not import. See Input errors." : "",
+            };
+          },
+        );
         const report = await buildPhoneBookFailureWorkbook(failures, {
           createdCount,
           updatedCount,
+          imported: importedRows,
+          sourceFileName: file.name,
           lookupData: createPhoneBookLookups({
             countries: freshLookups.countries,
             branches: freshLookups.branches,
@@ -2227,13 +2270,12 @@ export default function PhoneBookRevamp({
         setPendingImportReport({
           buffer: report,
           filename: "girikand-phonebook-import-results.xlsx",
-          message: `${createdCount} new leads created; ${updatedCount} existing leads updated; ${inputErrorCount} input errors and ${duplicateCount} duplicate rows need review. The report contains a summary and separate, re-importable detail sheets.`,
+          message: failures.length
+            ? `${createdCount} new leads created; ${updatedCount} existing leads updated; ${inputErrorCount} input errors and ${duplicateCount} duplicate rows need review. The report contains a summary, the imported rows, and separate, re-importable detail sheets.`
+            : `${createdCount} new leads created; ${updatedCount} existing leads updated. All workbook rows were imported. Save the report to cross-check the imported rows against your file.`,
         });
       } else {
-        showMessage(
-          `${createdCount} new leads created; ${importedContacts.length - createdCount} existing leads updated. All workbook rows were imported.`,
-          MESSAGE_TYPES.INFO,
-        );
+        showMessage("No rows were imported from the workbook.", MESSAGE_TYPES.WARNING);
       }
     } catch (error) {
       showMessage(
@@ -2419,7 +2461,7 @@ export default function PhoneBookRevamp({
                     onChange={(event) => setBranchFilter(event.target.value)}
                     aria-label="Filter by home branch"
                   >
-                    <option value="All">All home branches</option>
+                    <option value="All">All branches</option>
                     {branches.map((branch) => {
                       const id = String(branch.id ?? branch.Id);
                       return (
@@ -2438,7 +2480,7 @@ export default function PhoneBookRevamp({
                     onChange={(event) => setCountryCodeFilter(event.target.value)}
                     aria-label="Filter by country code"
                   >
-                    <option value="All">All country codes</option>
+                    <option value="All">All codes</option>
                     {countryCodeOptions.map(({ code, label }) => (
                       <option key={code} value={code}>{label}</option>
                     ))}
@@ -2452,9 +2494,7 @@ export default function PhoneBookRevamp({
                   disabled={!activeFilterCount}
                   title={activeFilterCount ? "Clear all filters" : "No filters applied"}
                 >
-                  {activeFilterCount
-                    ? `Clear filters (${activeFilterCount})`
-                    : "Clear filters"}
+                  {activeFilterCount ? `Clear (${activeFilterCount})` : "Clear"}
                 </button>
               </div>
             </div>

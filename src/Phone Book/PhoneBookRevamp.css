@@ -166,12 +166,30 @@
 .phonebook-search {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: stretch;
   gap: 0.55rem;
-  padding: 0.55rem 0.75rem;
+  padding: 0 0.75rem;
   color: #8090a0;
   border: 1px solid #d5dee6;
   border-radius: 10px;
+  cursor: text;
+}
+
+.phonebook-search > span,
+.phonebook-search-clear {
+  align-self: center;
+}
+
+/* The input fills the whole box height, so a click anywhere in it lands in the input */
+.phonebook-search input {
+  align-self: stretch;
+  padding: 0.6rem 0;
+}
+
+/* Focus ring goes on the outer box (the inner input has no border of its own) */
+.phonebook-search:focus-within {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 50%);
 }
 
 .phonebook-search span {
@@ -299,6 +317,31 @@
   align-items: center;
 }
 
+/* City / branch / code dropdowns and Clear share one line; dropdowns shrink to fit */
+.phonebook-list-filters {
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+}
+
+.phonebook-list-filters label {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  min-height: 1.75rem;
+  padding: 0.2rem 0.35rem;
+  font-size: 0.72rem;
+}
+
+.phonebook-list-filters select {
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+}
+
+.phonebook-list-filters label:focus-within {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 50%);
+}
+
 .phonebook-filter-select select,
 .phonebook-list-filters select {
   cursor: pointer;
@@ -323,11 +366,12 @@
 
 /* Clear filters: quiet when nothing is filtered, solid blue when filters are on */
 .phonebook-clear-filters {
-  min-height: 1.9rem;
-  padding: 0.35rem 0.7rem;
+  flex: 0 0 auto;
+  min-height: 1.75rem;
+  padding: 0.2rem 0.5rem;
   color: #9aa6b1;
   font: inherit;
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
   background: transparent;
@@ -393,15 +437,18 @@
   display: flex;
   flex: 0 0 2rem;
   flex-direction: column;
-  gap: 0.08rem;
-  overflow-y: auto;
+  gap: 0;
+  /* letters shrink to fit the height: no second scrollbar beside the list */
+  overflow: hidden;
   padding: 0.3rem 0.2rem;
   border-left: 1px solid #e8edf1;
 }
 
 .phonebook-alphabet button {
-  min-height: 1.1rem;
-  padding: 0.05rem 0.1rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 1.25rem;
+  padding: 0 0.1rem;
   color: #647789;
   font: inherit;
   font-size: 0.65rem;
@@ -1154,6 +1201,12 @@
 .phonebook-revamp textarea:focus {
   outline: none;
   box-shadow: 0 0 0 2px rgb(59 130 246 / 50%);
+}
+
+/* Search box and list filters show the ring on their outer box instead */
+.phonebook-revamp .phonebook-search input:focus,
+.phonebook-revamp .phonebook-list-filters select:focus {
+  box-shadow: none;
 }
 
 @media (max-width: 900px) {
