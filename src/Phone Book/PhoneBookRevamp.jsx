@@ -98,6 +98,7 @@ const phoneBookCityAreas = {
   Aurangabad: ["Cidco", "Nirala Bazar", "Garkheda", "Waluj"],
   Kolhapur: ["Shahupuri", "Laxmipuri", "Rajaram Puri"],
   Ahemdabad: ["Maninagar", "Navrangpura", "Satellite", "Bopal"],
+  Nashik: ["Panchavati", " Indira Nagar", "Satpur", "CIDCO", "Govind Nagar", "Gangapur Road","College Road","Yeola","Manmad","Dhule","City Center" ],
   Other: ["Other"],
 };
 
