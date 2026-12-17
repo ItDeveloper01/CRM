@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Field, SelectInput, SectionTitle, TextInput } from "./PhoneBookFields";
 import config from "../../config";
+import AddressPanel from "./AddressPanel";
 
 export default function PersonalDetailsTab(props) {
   // const getCustomerTypeListEndPoint = config.apiUrl + '/MasterData/GetCustomerTypeList';
@@ -9,7 +10,6 @@ export default function PersonalDetailsTab(props) {
   const {
     form, setValue, setCompanyDetail, handlePhotoUpload, inputClass,
     branches = [], branchLoadError = "", cityAreas = {},
-    customerTypes = [],
     maritalStatus = [],
     companyType = [],
     companyTypeLoadError = "",
@@ -17,6 +17,7 @@ export default function PersonalDetailsTab(props) {
     maritalStatusLoadError,
 
     getFieldError = () => "",
+    setAddresses = () => {},
   } = props;
 
   const fieldErrorProps = (field) => {
@@ -37,15 +38,81 @@ export default function PersonalDetailsTab(props) {
     ) : null;
   };
 
+
+  // LAYOUT 2026-12-16: married contacts also get a wedding anniversary date
+  const maritalName = (() => {
+    const item = maritalStatus.find((m) => String(m.id ?? m.Id) === String(form.maritalStatus ?? ""));
+    return String(item?.maritalStatusName ?? item?.MaritalStatusName ?? "");
+  })();
+  const isMarried = /married/i.test(maritalName) && !/un\s*married|never/i.test(maritalName);
+
+  // LAYOUT 2026-12-16: sections are stacked, so tell the user what is above / below.
+  // "Scroll down to fill Work info" at the bottom, "Scroll up to fill Addresses" at the top.
+  const stackRef = useRef(null);
+  const [hints, setHints] = useState({ up: null, down: null });
+  const updateHints = useCallback(() => {
+    const stack = stackRef.current;
+    if (!stack || typeof stack.getBoundingClientRect !== "function") return;
+    const scrolls = stack.scrollHeight > stack.clientHeight + 1 && getComputedStyle(stack).overflowY !== "visible";
+    const box = scrolls ? stack.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    if (box.bottom - box.top <= 0) return;
+    const sections = [...stack.querySelectorAll("[data-fill-section]")];
+    let up = null;
+    let down = null;
+    sections.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.height === 0) return;
+      // more than half of its title area hidden above / below the visible part
+      if (rect.top + 40 < box.top) up = el;
+      if (!down && rect.top + 40 > box.bottom) down = el;
+    });
+    setHints({ up: up?.dataset.fillSection || null, down: down?.dataset.fillSection || null });
+  }, []);
+  useEffect(() => {
+    const stack = stackRef.current;
+    if (!stack) return undefined;
+    updateHints();
+    stack.addEventListener("scroll", updateHints, { passive: true });
+    window.addEventListener("scroll", updateHints, { passive: true });
+    window.addEventListener("resize", updateHints);
+    return () => {
+      stack.removeEventListener("scroll", updateHints);
+      window.removeEventListener("scroll", updateHints);
+      window.removeEventListener("resize", updateHints);
+    };
+  }, [updateHints]);
+  useEffect(() => { updateHints(); }, [updateHints, form.addresses, isMarried]);
+  const goTo = (name) => {
+    const el = stackRef.current?.querySelector(`[data-fill-section="${name}"]`);
+    el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
+  const scrollHint = (direction) => {
+    const name = hints[direction];
+    if (!name) return null;
+    return (
+      <button
+        type="button"
+        className={`phonebook-scroll-hint is-${direction}`}
+        onClick={() => goTo(name)}
+      >
+        <span aria-hidden="true">{direction === "up" ? "↑" : "↓"}</span>
+        {direction === "up" ? `Scroll up to fill ${name}` : `Scroll down to fill ${name}`}
+      </button>
+    );
+  };
+
   return (
-    <>
+    // LAYOUT 2026-12-16: one column in the middle (2/3 of the width): Personal details,
+    // Addresses, Work info, Business ownership. Was: details left, addresses right.
+    <div className={`phonebook-personal-stack ${isMarried ? "is-married" : ""}`} ref={stackRef}>
+      {scrollHint("up")}
       {/* Personal details: title outside, fields in a white bordered box,
           like "Phone numbers and email addresses" on the Phones tab */}
-      <section className="phonebook-personal-section" aria-label="Personal details">
-        <SectionTitle>
-          Personal details <span className="text-red-500">*</span>
-        </SectionTitle>
-        <div className="phonebook-personal-box grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+      <section className="phonebook-personal-section" aria-label="Personal details" data-fill-section="Personal details">
+        {/* No "Personal details" heading here: the tab above already says it */}
+        <div className="phonebook-personal-box grid grid-cols-2 gap-3 md:grid-cols-3">
+          {/* Name row: narrow Prefix, then First / Middle / Last name */}
+          <div className="phonebook-name-row col-span-full">
           {/* <Field label="Prefix *" className="xl:col-span-1"> */}
           <Field label={
               <>
@@ -61,7 +128,7 @@ export default function PersonalDetailsTab(props) {
               value={form.prefix || ""}
               onChange={(e) => setValue("prefix", e.target.value)}
             >
-              <option value="">Select prefix</option>
+              <option value="">Select</option>
               {form.prefix && !["Mr.", "Mrs.", "Ms.", "Dr.", "Prof."].includes(form.prefix) && (
                 <option value={form.prefix}>{form.prefix}</option>
               )}
@@ -127,6 +194,9 @@ export default function PersonalDetailsTab(props) {
             />
             {renderFieldError("lastName")}
           </Field>
+          </div>
+          {/* Second row: Gender, Date of birth, Marital status (+ anniversary when married) */}
+          <div className="phonebook-person-row col-span-full">
           {/* <Field label="Gender *"> */}
           <Field label={
               <>
@@ -142,7 +212,7 @@ export default function PersonalDetailsTab(props) {
               value={form.gender || ""}
               onChange={(e) => setValue("gender", e.target.value)}
             >
-              <option value="">Select gender</option>
+              <option value="">Select</option>
               {[
                 "Female",
                 "Male",
@@ -162,6 +232,47 @@ export default function PersonalDetailsTab(props) {
               max={new Date().toISOString().slice(0, 10)}
             />
           </Field>
+          <Field label="Marital status">
+            <SelectInput
+              value={form.maritalStatus || ""}
+              onChange={(e) =>
+                setValue("maritalStatus", e.target.value)
+              }
+            >
+              <option value="">Select status</option>
+              {/* {[
+                "Single",
+                "Married",
+                "Divorced",
+                "Widowed",
+                "Separated",
+                "Prefer not to say",
+              ].map((x) => (
+                <option key={x}>{x}</option>
+              ))} */}
+              {maritalStatus.map((marStat) => (
+                <option key={marStat.id} value={marStat.id}>
+                  {marStat.maritalStatusName}
+                </option>
+              ))}
+
+            </SelectInput>
+          </Field>
+          {/* LAYOUT 2026-12-16: only for married contacts */}
+          {isMarried && (
+            <Field label="Wedding anniversary">
+              <TextInput
+                type="date"
+                value={form.anniversaryDate || ""}
+                onChange={(e) => setValue("anniversaryDate", e.target.value)}
+                min={form.dateOfBirth || undefined}
+                max={new Date().toISOString().slice(0, 10)}
+              />
+            </Field>
+          )}
+          </div>
+          {/* Third row: Customer home branch and Customer since */}
+          <div className="phonebook-branch-row col-span-full">
           {/* <Field label="Customer home branch *"> */}
           <Field label={
               <>
@@ -195,64 +306,77 @@ export default function PersonalDetailsTab(props) {
             )}
             {renderFieldError("homeBranchId")}
           </Field>
-          <Field label="City">
-            <SelectInput
-              value={form.city || ""}
-              onChange={(e) => {
-                setValue("city", e.target.value);
-                setValue("area", "");
-              }}
-            >
-              <option value="">Select city</option>
-              {form.city && !cityAreas[form.city] && (
-                <option value={form.city}>{form.city}</option>
-              )}
-              {Object.keys(cityAreas).map((city) => (
-                <option key={city} value={city}>{city}</option>
-              ))}
-            </SelectInput>
+          {/* LAYOUT 2026-12-16: Customer since moved back here from the tab bar, next to the home branch */}
+          <Field label="Customer since">
+            <TextInput
+              type="date"
+              value={form.customerSince || ""}
+              onChange={(e) => setValue("customerSince", e.target.value)}
+              title={form.customerSince ? undefined : "Date they became a customer"}
+              max={new Date().toISOString().slice(0, 10)}
+            />
           </Field>
-          <Field label="Area">
-            <SelectInput
-              value={form.area || ""}
-              disabled={!form.city}
-              onChange={(e) => setValue("area", e.target.value)}
-            >
-              <option value="">Select area</option>
-              {form.area && !cityAreas[form.city]?.includes(form.area) && (
-                <option value={form.area}>{form.area}</option>
-              )}
-              {(cityAreas[form.city] || []).map((area) => (
-                <option key={area} value={area}>{area}</option>
-              ))}
-            </SelectInput>
-          </Field>
-          <Field label="Marital status">
-            <SelectInput
-              value={form.maritalStatus || ""}
-              onChange={(e) =>
-                setValue("maritalStatus", e.target.value)
-              }
-            >
-              <option value="">Select status</option>
-              {/* {[
-                "Single",
-                "Married",
-                "Divorced",
-                "Widowed",
-                "Separated",
-                "Prefer not to say",
-              ].map((x) => (
-                <option key={x}>{x}</option>
-              ))} */}
-              {maritalStatus.map((marStat) => (
-                <option key={marStat.id} value={marStat.id}>
-                  {marStat.maritalStatusName}
-                </option>
-              ))}
-
-            </SelectInput>
-          </Field>
+          </div>
+          {/* Company, Job title, Industry, Department moved to Work info (right) */}
+          {/* Customer since: third row, next to Customer home branch */}
+          {/* Source and User / Customer ID inputs removed (not needed) */}
+          {/* <Field label="Assigned agent">
+                        <TextInput
+                          value={form.assignedAgent || ""}
+                          onChange={(e) =>
+                            setValue("assignedAgent", e.target.value)
+                          }
+                          placeholder="Agent name"
+                        />
+                      </Field> */}
+          {/* Customer category moved to the right of the profile tabs (PhoneBookRevamp.jsx) */}
+          {/* <Field label="Priority">
+                        <SelectInput
+                          value={form.priority}
+                          onChange={(e) => setValue("priority", e.target.value)}
+                        >
+                          {["Low", "Normal", "High", "Urgent"].map((x) => (
+                            <option key={x}>{x}</option>
+                          ))}
+                        </SelectInput>
+                      </Field> */}
+        </div>
+        {/* <div className="mt-4 rounded-xl border border-slate-200 p-4">
+                      <label className="flex items-start gap-3 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={!!form.isOwnCompany}
+                          onChange={(e) =>
+                            setValue("isOwnCompany", e.target.checked)
+                          }
+                          className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        />
+                        <span>
+                          <strong>Own company</strong>
+                          <span className="mt-0.5 block text-xs text-slate-500">
+                            Select if this contact owns or represents their own
+                            business.
+                          </span>
+                        </span>
+                      </label>
+                    </div> */}
+      </section>
+      <section className="phonebook-stack-address" aria-label="Addresses" data-fill-section="Addresses">
+        <AddressPanel
+          addresses={form.addresses || []}
+          setAddresses={setAddresses}
+          cityAreas={cityAreas}
+        />
+      </section>
+      {/* Work info: the company this person WORKS FOR (employer) - its own green-grey box */}
+      <section className="phonebook-work-section" aria-label="Work info" data-fill-section="Work info">
+        <SectionTitle>
+          <span className="phonebook-section-icon" aria-hidden="true">💼</span>
+          Work info{" "}
+          <span className="font-normal text-slate-400">(optional)</span>
+          <span className="phonebook-section-hint">· If they work for a company: employer and role</span>
+        </SectionTitle>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Company">
             <TextInput
               value={form.company}
@@ -285,98 +409,24 @@ export default function PersonalDetailsTab(props) {
               placeholder="e.g. HR, Sales, Operations"
             />
           </Field>
-          <Field label="Customer since">
-            <TextInput
-              type="date"
-              value={form.customerSince || ""}
-              onChange={(e) =>
-                setValue("customerSince", e.target.value)
-              }
-            />
-          </Field>
-          {/* Source and User / Customer ID inputs removed (not needed) */}
-          {/* <Field label="Assigned agent">
-                        <TextInput
-                          value={form.assignedAgent || ""}
-                          onChange={(e) =>
-                            setValue("assignedAgent", e.target.value)
-                          }
-                          placeholder="Agent name"
-                        />
-                      </Field> */}
-          <Field label="Customer category">
-            <SelectInput
-              value={form.customerType ?? ""}
-              onChange={(e) => setValue("customerType", e.target.value)}
-            >
-              {/* {[
-                "Customer",
-                "VIP",
-                "VVIP",
-                "Holiday",
-                "Visa",
-                "Air ticket",
-                "Corporate",
-                "Supplier",
-                "Other",
-              ].map((x) => (
-                <option key={x}>{x}</option>
-              ))} */}
-              <option value="">Select Customer Type</option>
-
-              {customerTypes.map((custType) => (
-                <option
-                  key={custType.id} value={custType.id}
-                >
-                  {custType.customerType}
-                </option>
-              ))}
-            </SelectInput>
-          </Field>
-          {/* <Field label="Priority">
-                        <SelectInput
-                          value={form.priority}
-                          onChange={(e) => setValue("priority", e.target.value)}
-                        >
-                          {["Low", "Normal", "High", "Urgent"].map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
-                        </SelectInput>
-                      </Field> */}
         </div>
-        {/* <div className="mt-4 rounded-xl border border-slate-200 p-4">
-                      <label className="flex items-start gap-3 text-sm text-slate-700">
-                        <input
-                          type="checkbox"
-                          checked={!!form.isOwnCompany}
-                          onChange={(e) =>
-                            setValue("isOwnCompany", e.target.checked)
-                          }
-                          className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                        />
-                        <span>
-                          <strong>Own company</strong>
-                          <span className="mt-0.5 block text-xs text-slate-500">
-                            Select if this contact owns or represents their own
-                            business.
-                          </span>
-                        </span>
-                      </label>
-                    </div> */}
       </section>
-      {/* Business ownership: one box with its title inside, styled like Emergency contacts */}
+      {/* Business ownership: a company this person OWNS - separate blue box */}
       <section
         className="phonebook-details-section phonebook-business-section"
         aria-label="Business ownership details"
+        data-fill-section="Business ownership"
       >
         <SectionTitle>
           {/* Company details{" "} */}
+          <span className="phonebook-section-icon" aria-hidden="true">🏢</span>
           Business Ownership Details{" "}
           <span className="font-normal text-slate-400">
             (optional)
           </span>
+          <span className="phonebook-section-hint">· If they own a business: its registered details</span>
         </SectionTitle>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Company name">
             <TextInput
               value={
@@ -390,7 +440,7 @@ export default function PersonalDetailsTab(props) {
               placeholder="Company / registered name"
             />
           </Field>
-          <Field label="Legal / registered company name">
+          <Field label="Legal company name">
             <TextInput
               value={form.companyDetails?.legalName || ""}
               onChange={(e) =>
@@ -537,6 +587,7 @@ export default function PersonalDetailsTab(props) {
                       />
                     </Field>
                   </section> */}
-    </>
+      {scrollHint("down")}
+    </div>
   );
 }

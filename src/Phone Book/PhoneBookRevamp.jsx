@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import PersonalDetailsTab from "./components/PersonalDetailsTab";
+import { buildAddressesPayload, mapAddressesFromApi, matchesCategoryFilter } from "./phoneBookV8"; // V8 2026-12-17
 import ContactMethodsTab from "./components/ContactMethodsTab";
 import FamilyDetailsTab from "./components/FamilyDetailsTab";
 import TravelDetailsTab from "./components/TravelDetailsTab";
@@ -41,6 +42,7 @@ import {
 import "./PhoneBookRevamp.css";
 // Same wait cursor / spinner overlay used across the app (Lead form, dashboards, lists)
 import { LoadingOverlay } from "../LeadsSharedTable";
+import PhoneBookExtraTabs, { EXTRA_TAB_DEFINITIONS } from "../PhoneBookPrototype/PhoneBookExtraTabs"; // PROTOTYPE (remove with src/PhoneBookPrototype)
 
 const STORAGE_KEY = "phonebook_contacts_v1";
 const readCachedPhoneBookContacts = () => {
@@ -53,6 +55,62 @@ const readCachedPhoneBookContacts = () => {
   } catch (error) {
     console.error("Unable to read cached phonebook details.", error);
     return [];
+  }
+};
+
+// The browser cache only needs what the CRM API does not send back. These fields are
+// always re-read from the API (list, contact grid, emergency contacts), so they are not
+// cached: caching full contacts went over the browser's ~5 MB localStorage limit.
+const API_FIELDS_NOT_CACHED = [
+  "prefix",
+  "firstName",
+  "middleName",
+  "lastName",
+  "gender",
+  "customerType",
+  "company",
+  "designation",
+  "industry",
+  "department",
+  "customerSince",
+  "anniversaryDate", // LAYOUT 2026-12-16
+  "maritalStatus",
+  "phones",
+  "emails",
+  "emergencyContacts",
+];
+const toCacheEntry = (contact, { withPhoto = true } = {}) => {
+  const entry = { ...contact };
+  API_FIELDS_NOT_CACHED.forEach((field) => delete entry[field]);
+  if (!withPhoto) delete entry.photo;
+  return entry;
+};
+const isStorageQuotaError = (error) =>
+  error?.name === "QuotaExceededError" ||
+  error?.name === "NS_ERROR_DOM_QUOTA_REACHED" ||
+  error?.code === 22 ||
+  error?.code === 1014;
+// Returns "full", "withoutPhotos" or "skipped" (nothing cached; the CRM data is not affected)
+const writeCachedPhoneBookContacts = (contacts) => {
+  const write = (options) =>
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(contacts.map((contact) => toCacheEntry(contact, options))),
+    );
+  try {
+    write();
+    return "full";
+  } catch (error) {
+    if (!isStorageQuotaError(error)) throw error;
+  }
+  try {
+    // free the old (oversized) copy first, then retry without the local photos
+    localStorage.removeItem(STORAGE_KEY);
+    write({ withPhoto: false });
+    return "withoutPhotos";
+  } catch (error) {
+    if (!isStorageQuotaError(error)) throw error;
+    return "skipped";
   }
 };
 
@@ -84,6 +142,7 @@ export const DEFAULT_PHONEBOOK_PERMISSIONS = Object.freeze({
 const PHONEBOOK_TAB_DEFINITIONS = [
   { key: "details", label: "Personal details" },
   { key: "contact", label: "Phones & emails" },
+  ...EXTRA_TAB_DEFINITIONS, // PROTOTYPE (remove with src/PhoneBookPrototype)
 
   //Uncomment If Required 
   // { key: "family", label: "Family & relations" },
@@ -141,6 +200,8 @@ const normalizeCompanyDetails = (value) => {
 //   return hasValue ? [details] : [];
 // };
 
+// // V8 2026-12-17: buildAddressesPayload, mapAddressesFromApi and matchesCategoryFilter are in ./phoneBookV8.js
+
 const buildCompanyDetailsPayload = (contact) => {
   const details = normalizeCompanyDetails(contact.companyDetails);
   // Object.keys(blankCompanyDetails()).forEach((key) => {
@@ -186,6 +247,7 @@ const emptyContact = {
   industry: "",
   department: "",
   customerSince: "",
+  anniversaryDate: "", // LAYOUT 2026-12-16
   userId: "",
   source: "",
   assignedAgent: "",
@@ -312,6 +374,7 @@ const mapLeadToContact = (lead, cachedContacts = []) => {
     ...blankAddress("Home"),
     ...(cached?.primaryAddress || {}),
     city: lead.city || "",
+    area: lead.area || "",
   };
   return {
     ...emptyContact,
@@ -331,6 +394,7 @@ const mapLeadToContact = (lead, cachedContacts = []) => {
     industry: lead.industry || "",
     department: lead.department || "",
     customerSince: lead.customerSince || "",
+    anniversaryDate: lead.anniversaryDate || "", // LAYOUT 2026-12-16
     maritalStatus: lead.maritalStatus ?? "",
     city: lead.city || cached?.city || "",
     area: lead.area || cached?.area || "",
@@ -345,8 +409,14 @@ const mapLeadToContact = (lead, cachedContacts = []) => {
     }],
     emails: [{ type: "Primary", email: lead.email || "" }],
     primaryAddress: address,
-    addresses: cached?.addresses?.length
-      ? cached.addresses
+    // The CRM keeps only City and Area (of the primary address); the rest of the
+    // addresses live in this browser's cache, so the CRM values win for the primary.
+    // // V8 2026-12-17: once the API returns the address list (Release V8), use it; until then the cache as before
+    addresses: lead.addresses?.length
+      ? mapAddressesFromApi(lead.addresses)
+      : cached?.addresses?.length
+      ? cached.addresses.map((item) =>
+        item.isPrimary ? { ...item, city: lead.city || "", area: lead.area || "" } : item)
       : [{ id: `address_${lead.leadId}`, ...address, isPrimary: true }],
   };
 };
@@ -402,6 +472,28 @@ const formatLastContacted = (value) => {
   if (days < 28) return `${Math.floor(days / 7)}w ago`;
   return date.toLocaleDateString();
 };
+// Customer category name for an id, and whether it is a VIP / VVIP category (crown)
+const getCustomerTypeName = (customerTypes, id) => {
+  if (id === null || id === undefined || id === "") return "";
+  const item = (customerTypes || []).find((x) => String(x.id ?? x.Id) === String(id));
+  return item?.customerType ?? item?.CustomerType ?? "";
+};
+const isPremiumCustomerType = (name) =>
+  /^v+ip$/i.test(String(name || "").replace(/[\s.-]/g, ""));
+// New contacts start with the "General" customer category when the list has one
+const getDefaultCustomerTypeId = (customerTypes) => {
+  const item = (customerTypes || []).find(
+    (x) => String(x.customerType ?? x.CustomerType ?? "").trim().toLowerCase() === "general",
+  );
+  const id = item?.id ?? item?.Id;
+  return id === null || id === undefined ? "" : String(id);
+};
+const CrownIcon = ({ className = "" }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={`phonebook-crown ${className}`}>
+    <path fill="currentColor" d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5L3 7zm2.2 13h13.6v1.6H5.2z" />
+  </svg>
+);
+
 const blankAddress = (type) => ({
   addressType: type,
   lane: "",
@@ -859,6 +951,7 @@ export default function PhoneBookRevamp({
   const [formErrors, setFormErrors] = useState([]);
   // Tag filter removed (not used right now); country-code filter added
   const [countryCodeFilter, setCountryCodeFilter] = useState("All");
+  const [categoryFilter, setCategoryFilter] = useState("All"); // // V8 2026-12-17: All, VIP, VVIP, VIP_VVIP
   const [sourceFilter, setSourceFilter] = useState("All");
   const [familyTagInput, setFamilyTagInput] = useState("");
   const [interestInput, setInterestInput] = useState("");
@@ -1137,13 +1230,26 @@ export default function PhoneBookRevamp({
     };
   }, [sessionUser?.token]);
 
+  // Browser cache of local-only details. Full storage is not an error for the user
+  // (contacts are saved in the CRM), so warn once in the console, no repeated toast.
+  const cacheWarningShown = useRef(false);
   useEffect(() => {
     if (!hasLoadedContacts) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(contacts));
+      const result = writeCachedPhoneBookContacts(contacts);
+      if (result !== "full" && !cacheWarningShown.current) {
+        cacheWarningShown.current = true;
+        console.warn(
+          result === "withoutPhotos"
+            ? "Phonebook cache is full: cached without local photos."
+            : "Phonebook cache is full: local details were not cached.",
+        );
+      }
     } catch (error) {
-      console.error("Unable to cache phonebook profile details.", error);
-      setToast("CRM contacts are saved, but profile details could not be cached in this browser.");
+      if (!cacheWarningShown.current) {
+        cacheWarningShown.current = true;
+        console.warn("Unable to cache phonebook profile details.", error);
+      }
     }
   }, [contacts, hasLoadedContacts]);
 
@@ -1216,7 +1322,8 @@ export default function PhoneBookRevamp({
           (branchFilter === "All" || String(c.homeBranchId ?? "") === branchFilter) &&
           (sourceFilter === "All" || c.source === sourceFilter) &&
           (countryCodeFilter === "All" ||
-            firstPhoneDetails(c)?.countryCode?.trim() === countryCodeFilter)
+            firstPhoneDetails(c)?.countryCode?.trim() === countryCodeFilter) &&
+          matchesCategoryFilter(categoryFilter, getCustomerTypeName(customerTypes, c.customerType))
         );
       })
       .sort((a, b) => {
@@ -1231,7 +1338,7 @@ export default function PhoneBookRevamp({
           ? getListName(a).localeCompare(getListName(b))
           : getListName(b).localeCompare(getListName(a));
       });
-  }, [contacts, search, cityFilter, branchFilter, sortOrder, sourceFilter, countryCodeFilter]);
+  }, [contacts, search, cityFilter, branchFilter, sortOrder, sourceFilter, countryCodeFilter, categoryFilter, customerTypes]);
 
   // How many filters are narrowing the list (search, dropdowns, A-Z letter)
   const activeFilterCount = [
@@ -1239,6 +1346,7 @@ export default function PhoneBookRevamp({
     cityFilter !== "All",
     branchFilter !== "All",
     countryCodeFilter !== "All",
+    categoryFilter !== "All",
     sourceFilter !== "All",
     selectedLetter,
   ].filter(Boolean).length;
@@ -1247,6 +1355,7 @@ export default function PhoneBookRevamp({
     setCityFilter("All");
     setBranchFilter("All");
     setCountryCodeFilter("All");
+    setCategoryFilter("All");
     setSourceFilter("All");
     setSelectedLetter("");
   };
@@ -1384,6 +1493,7 @@ export default function PhoneBookRevamp({
     setForm({
       ...emptyContact,
       id: "",
+      customerType: getDefaultCustomerTypeId(customerTypes),
       phones: [{ type: "Primary", number: "", whatsapp: false }],
       emails: [{ type: "Primary", email: "" }],
       emergencyContacts: [createBlankEmergencyContact()],
@@ -1410,6 +1520,17 @@ export default function PhoneBookRevamp({
     setInterestInput("");
     setActiveTab(firstEditableTab?.key || "details");
   };
+  // If the customer categories arrive after "Add contact" was opened, still default to General
+  useEffect(() => {
+    if (!isAdding) return;
+    const generalId = getDefaultCustomerTypeId(customerTypes);
+    if (!generalId) return;
+    setForm((current) =>
+      current.customerType === "" || current.customerType === null || current.customerType === undefined
+        ? { ...current, customerType: generalId }
+        : current,
+    );
+  }, [isAdding, customerTypes]);
   const openEdit = (contact) => {
     setIsAdding(false);
     setSelectedContactId(contact.id);
@@ -1617,6 +1738,18 @@ export default function PhoneBookRevamp({
         addresses[0].isPrimary = true;
       return { ...current, addresses };
     });
+  // Address panel (Personal details tab): replaces the address list and copies
+  // the primary address's City and Area to the contact, which are saved to the CRM.
+  const setAddresses = (addresses) =>
+    updateForm((current) => {
+      const primary = addresses.find((a) => a.isPrimary);
+      return {
+        ...current,
+        addresses,
+        city: primary?.city || "",
+        area: primary?.area || "",
+      };
+    });
   const setArrayItem = (key, index, field, value) =>
     updateForm((current) => ({
       ...current,
@@ -1759,10 +1892,12 @@ export default function PhoneBookRevamp({
           industry: cleaned.industry || "",
           department: cleaned.department || "",
           customerSince: cleaned.customerSince || null,
+          anniversaryDate: cleaned.anniversaryDate || null, // LAYOUT 2026-12-16
           city: cleaned.city || "",
           area: cleaned.area || "",
           maritalStatus: cleaned.maritalStatus ? Number(cleaned.maritalStatus) : null,
           companyDetails,
+          addresses: buildAddressesPayload(cleaned), // // V8 2026-12-17: saved by the API after Release V8
           createdBy_UserID : sessionUser?.user.userId,
           contactRows: mapFormToGridRows(cleaned),
         });
@@ -1782,6 +1917,7 @@ export default function PhoneBookRevamp({
           industry: created.industry || "",
           department: created.department || "",
           customerSince: created.customerSince || "",
+          anniversaryDate: created.anniversaryDate || cleaned.anniversaryDate || "", // LAYOUT 2026-12-16
           city: created.city || "",
           area: created.area || "",
           maritalStatus: created.maritalStatus ?? cleaned.maritalStatus ?? "",
@@ -1812,10 +1948,12 @@ export default function PhoneBookRevamp({
             industry: cleaned.industry || "",
             department: cleaned.department || "",
             customerSince: cleaned.customerSince || null,
+            anniversaryDate: cleaned.anniversaryDate || null, // LAYOUT 2026-12-16
             city: cleaned.city || "",
             area: cleaned.area || "",
             maritalStatus: cleaned.maritalStatus ? Number(cleaned.maritalStatus) : null,
             companyDetails,
+            addresses: buildAddressesPayload(cleaned), // // V8 2026-12-17: saved by the API after Release V8
             updatedBy_UserID : sessionUser?.user.userId,
             rows: mapFormToGridRows(cleaned),
           },
@@ -2001,6 +2139,7 @@ export default function PhoneBookRevamp({
         industry: contact.industry || "",
         department: contact.department || "",
         customerSince: contact.customerSince || null,
+        anniversaryDate: contact.anniversaryDate || null, // LAYOUT 2026-12-16
         city: contact.city || "",
         area: contact.area || "",
         maritalStatus: contact.maritalStatus == null || contact.maritalStatus === ""
@@ -2319,7 +2458,7 @@ export default function PhoneBookRevamp({
     removeEmergencyContact,
     allowUnchangedLegacyPrimaryPhone,
     setFamilyMemberEmergency,
-    setArrayItem, addArrayItem, removeArrayItem, setAddressItem, addAddress,
+    setArrayItem, addArrayItem, removeArrayItem, setAddressItem, addAddress, setAddresses,
     removeAddress, addTagValue, familyTagInput, setFamilyTagInput,
     interestInput, setInterestInput, handlePhotoUpload, inputClass,
   };
@@ -2423,6 +2562,7 @@ export default function PhoneBookRevamp({
                     setCityFilter("All");
                     setBranchFilter("All");
                     setCountryCodeFilter("All");
+                    setCategoryFilter("All");
                     setSourceFilter("All");
                   }}
                 >
@@ -2486,6 +2626,20 @@ export default function PhoneBookRevamp({
                     ))}
                   </select>
                 </label>
+                {/* // V8 2026-12-17: VIP / VVIP contacts (from Customer category) */}
+                <label className={categoryFilter !== "All" ? "is-filtered" : ""}>
+                  <span className="sr-only">Customer category</span>
+                  <select
+                    value={categoryFilter}
+                    onChange={(event) => setCategoryFilter(event.target.value)}
+                    aria-label="Filter by VIP or VVIP"
+                  >
+                    <option value="All">All customers</option>
+                    <option value="VIP_VVIP">VIP and VVIP</option>
+                    <option value="VIP">VIP only</option>
+                    <option value="VVIP">VVIP only</option>
+                  </select>
+                </label>
                 {/* One button to clear every filter; shows how many are on */}
                 <button
                   type="button"
@@ -2519,6 +2673,8 @@ export default function PhoneBookRevamp({
                   );
                   const homeBranchName =
                     homeBranch?.branch ?? homeBranch?.branchName ?? homeBranch?.BranchName ?? "";
+                  const categoryName = getCustomerTypeName(customerTypes, contact.customerType);
+                  const isPremium = isPremiumCustomerType(categoryName);
                   return (
                     <div
                       className={`phonebook-contact-row ${isSelected ? "is-selected" : ""}`}
@@ -2550,6 +2706,15 @@ export default function PhoneBookRevamp({
                             >
                               <span className="phonebook-contact-branch-name">{homeBranchName}</span>
                               <span className="phonebook-contact-branch-caption">Home branch</span>
+                            </span>
+                          )}
+                          {categoryName && (
+                            <span
+                              className={`phonebook-contact-category ${isPremium ? "is-premium" : ""}`}
+                              title={`Customer category: ${categoryName}`}
+                            >
+                              {isPremium && <CrownIcon />}
+                              {categoryName}
                             </span>
                           )}
                           {contact.lastContactedAt && (
@@ -2660,6 +2825,7 @@ export default function PhoneBookRevamp({
 
                 {visibleTabs.length > 0 ? (
                   <>
+                    <div className="phonebook-profile-tabbar">
                     <div role="tablist" aria-label="Contact sections" className="phonebook-profile-tabs">
                       {visibleTabs.map(({ key, label }) => (
                         <button
@@ -2674,7 +2840,47 @@ export default function PhoneBookRevamp({
                         </button>
                       ))}
                     </div>
-                    <div className="phonebook-profile-content">
+                    {/* LAYOUT 2026-12-16: Customer since moved back to the Personal details tab (third row, next to home branch)
+                     Customer since (moved here from Personal details), next to Customer category 
+                    <label className="phonebook-profile-since">
+                      <span className="phonebook-profile-category-label">Customer since</span>
+                      <input
+                        type="date"
+                        value={form.customerSince || ""}
+                        onChange={(e) => setValue("customerSince", e.target.value)}
+                        title={form.customerSince ? undefined : "Date they became a customer"}
+                        disabled={
+                          !(isAdding ? canCreateContact : resolvedPermissions.canEditContact) ||
+                          !resolvedPermissions.tabs.details?.canEdit
+                        }
+                      />
+                    </label>
+                    */}
+                    {/* Customer category (moved here from Personal details): marks the whole profile */}
+                    <label
+                      className={`phonebook-profile-category ${isPremiumCustomerType(getCustomerTypeName(customerTypes, form.customerType)) ? "is-premium" : ""}`}
+                    >
+                      {isPremiumCustomerType(getCustomerTypeName(customerTypes, form.customerType)) && <CrownIcon />}
+                      <span className="phonebook-profile-category-label">Customer category</span>
+                      <select
+                        value={form.customerType ?? ""}
+                        onChange={(e) => setValue("customerType", e.target.value)}
+                        disabled={
+                          !(isAdding ? canCreateContact : resolvedPermissions.canEditContact) ||
+                          !resolvedPermissions.tabs.details?.canEdit
+                        }
+                      >
+                        <option value="">Select Customer Type</option>
+                        {customerTypes.map((custType) => (
+                          <option key={custType.id} value={custType.id}>
+                            {custType.customerType}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    </div>
+                    {/* Personal details tab: left details and right addresses scroll separately (wide screens) */}
+                    <div className={`phonebook-profile-content ${activeTab === "details" ? "is-split-scroll" : ""}`}>
                       {formErrors.length > 0 && (
                         <div role="alert" className="phonebook-validation-summary">
                           <strong>Please correct these fields before saving:</strong>
@@ -2685,7 +2891,7 @@ export default function PhoneBookRevamp({
                           </ul>
                         </div>
                       )}
-                      <div hidden={activeTab !== "details"}>
+                      <div hidden={activeTab !== "details"} className="phonebook-details-pane">
                         <fieldset
                           disabled={
                             !(isAdding ? canCreateContact : resolvedPermissions.canEditContact) ||
@@ -2742,6 +2948,7 @@ export default function PhoneBookRevamp({
                           <AddressDetailsTab {...tabProps} />
                         </fieldset>
                       </div>
+                      <PhoneBookExtraTabs activeTab={activeTab} contact={form} contacts={contacts} branches={branches} countries={countries} printedBy={[sessionUser?.user?.firstName, sessionUser?.user?.lastName].filter(Boolean).join(" ") || "You"} /> {/* PROTOTYPE (remove with src/PhoneBookPrototype) */}
                     </div>
                     <footer className="phonebook-editor-footer">
                       <span>

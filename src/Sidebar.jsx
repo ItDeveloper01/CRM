@@ -31,7 +31,8 @@ import {
   Car,
   Ticket,
   ClipboardList,
-  BarChart4
+  BarChart4,
+  Mail
 } from "lucide-react";
 
 import {
@@ -81,6 +82,8 @@ const iconMap = {
   "broadcast message": Megaphone,
   notifications: Bell,
   notification: Bell,
+  emailcommunication: Mail,
+  "email communication": Mail,
 
   reports: ChartNoAxesCombined,
   salesreports: FileBarChart,

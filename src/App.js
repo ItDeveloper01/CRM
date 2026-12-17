@@ -49,6 +49,9 @@ import PhoneBook from './PhoneBook';
 import PhoneBookRevamp from './Phone Book/PhoneBookRevamp';
 import SessionExpiryGuard from './SessionExpiryGuard';
 
+// Loaded on demand: the email editor (Jodit) is large and only admins use it.
+const EmailCommunication = React.lazy(() => import('./EmailCommunicationScreens/EmailCommunication'));
+
 
 const BYPASS_CONTEXT_WRAPPER = true;
 
@@ -497,6 +500,19 @@ export default function App() {
                     element={<NotificationConfiguration />}
                   />
 
+                  {/* =========================================
+                      Email Communication (Administration)
+                      ========================================= */}
+
+                  <Route
+                    path='/EmailCommunication'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading Email Communication...</div>}>
+                        <EmailCommunication />
+                      </React.Suspense>
+                    }
+                  />
+
                   {/* ==================================================
                         Phone Book 
                   ================================================= */}
@@ -504,6 +520,10 @@ export default function App() {
                     path='/PhoneBook'
                     // element={<AddressManager />}
                      element={<PhoneBookRevamp />}
+                  />
+                  <Route
+                    path='/PhoneBookRevamp'
+                    element={<PhoneBookRevamp />}
                   />
 
 

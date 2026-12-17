@@ -1460,3 +1460,971 @@
 .phonebook-details-section select {
   background-color: #ffffff;
 }
+
+/* ---------- Personal details tab: details on the left, address panel on the right ---------- */
+.phonebook-personal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .phonebook-personal-layout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr);
+  }
+  .phonebook-address-panel {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.phonebook-personal-main {
+  min-width: 0;
+}
+
+.phonebook-address-panel {
+  padding: 8px 10px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8ed;
+  border-radius: 10px;
+}
+
+.phonebook-address-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.phonebook-address-head h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.phonebook-address-add {
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d5b87;
+  background: #ffffff;
+  border: 1px solid #b9d3ea;
+  border-radius: 6px;
+}
+
+.phonebook-address-add:hover {
+  background: #eef5fb;
+}
+
+.phonebook-address-empty,
+.phonebook-address-note {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.phonebook-address-note {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.phonebook-address-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phonebook-address-card {
+  padding: 8px 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8ed;
+  border-radius: 8px;
+}
+
+.phonebook-address-card.is-primary {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px #f59e0b;
+}
+
+.phonebook-address-select {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.phonebook-address-select input[type="radio"] {
+  margin-top: 3px;
+  flex: 0 0 auto;
+  accent-color: #1d5b87;
+}
+
+.phonebook-address-body {
+  min-width: 0;
+}
+
+.phonebook-address-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.phonebook-address-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.phonebook-address-primary {
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  color: #92400e;
+  background: #fde68a;
+  border-radius: 999px;
+}
+
+.phonebook-address-lines {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+.phonebook-address-actions {
+  display: flex;
+  gap: 12px;
+  margin: 4px 0 0 22px;
+}
+
+.phonebook-address-actions button {
+  font-size: 12px;
+  color: #1d5b87;
+}
+
+.phonebook-address-actions button:hover {
+  text-decoration: underline;
+}
+
+.phonebook-address-actions button + button {
+  color: #b91c1c;
+}
+
+.phonebook-address-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+}
+
+.phonebook-address-names {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.phonebook-address-chip {
+  padding: 2px 10px;
+  font-size: 12px;
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+}
+
+.phonebook-address-chip.is-selected {
+  color: #ffffff;
+  background: #1d5b87;
+  border-color: #1d5b87;
+}
+
+.phonebook-address-field {
+  display: block;
+  min-width: 0;
+}
+
+.phonebook-address-field label {
+  display: block;
+}
+
+.phonebook-address-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+.phonebook-address-field label > span:first-child {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #475569;
+}
+
+.phonebook-address-field input {
+  width: 100%;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+
+.phonebook-address-field input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgb(59 130 246 / 50%);
+}
+
+.phonebook-address-field input[aria-invalid="true"] {
+  border-color: #dc2626;
+}
+
+.phonebook-address-error {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #dc2626;
+}
+
+.phonebook-address-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.phonebook-address-save {
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  background: #1d5b87;
+  border-radius: 6px;
+}
+
+.phonebook-address-cancel {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+/* ---------- Name row: narrow Prefix, then First / Middle / Last name ---------- */
+.phonebook-name-row {
+  display: grid;
+  grid-template-columns: 5.25rem repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+/* Second row: Gender and Marital status sized to their values, date and branch take the rest */
+.phonebook-person-row {
+  display: grid;
+  grid-template-columns: 6.25rem 8.25rem minmax(10rem, 1fr) 8.75rem;
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .phonebook-name-row {
+    grid-template-columns: 5rem minmax(0, 1fr);
+  }
+  .phonebook-person-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* Addresses: two cards per row; the add/edit form spans the full width */
+.phonebook-address-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+
+.phonebook-address-list > .phonebook-address-form-item {
+  grid-column: 1 / -1;
+}
+
+.phonebook-address-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .phonebook-address-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Customer category at the right end of the profile tabs ---------- */
+.phonebook-profile-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid #dfe6ec;
+}
+
+.phonebook-profile-tabbar .phonebook-profile-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.phonebook-profile-category {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  padding: 0.15rem 0.3rem 0.15rem 0.5rem;
+  background: #f1f5f9;
+  border: 1px solid #dfe6ec;
+  border-radius: 8px;
+}
+
+.phonebook-profile-category-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.phonebook-profile-category select {
+  max-width: 10rem;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.8rem;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.phonebook-profile-category.is-premium {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.phonebook-profile-category.is-premium .phonebook-profile-category-label,
+.phonebook-profile-category.is-premium select {
+  color: #92400e;
+  font-weight: 700;
+}
+
+.phonebook-crown {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  color: #d97706;
+}
+
+/* ---------- Customer category under the home branch pill in the contact list ---------- */
+.phonebook-contact-meta > span.phonebook-contact-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  max-width: 8.5rem;
+  overflow: hidden;
+  padding: 0.05rem 0.45rem;
+  color: #475569;
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+}
+
+.phonebook-contact-meta > span.phonebook-contact-category.is-premium {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.phonebook-contact-category .phonebook-crown {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+@media (max-width: 700px) {
+  .phonebook-profile-tabbar {
+    flex-wrap: wrap;
+  }
+  .phonebook-profile-category {
+    margin: 0 0 0.35rem auto;
+  }
+}
+
+/* ---------- Personal details tab: separate scroll for the left details and the right addresses ----------
+   Wide screens only; below 1100px the panes stack and the whole tab scrolls as before. */
+@media (min-width: 1100px) {
+  .phonebook-profile-content.is-split-scroll {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 0.25rem;
+  }
+
+  .phonebook-profile-content.is-split-scroll > .phonebook-details-pane {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .phonebook-profile-content.is-split-scroll > .phonebook-details-pane > .phonebook-tab-fieldset {
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-layout {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-main {
+    height: 100%;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel {
+    position: static;
+    max-height: 100%;
+    overflow-y: auto;
+    padding-top: 0;
+  }
+
+  /* Addresses heading stays at the top of its panel while the cards scroll */
+  .phonebook-profile-content.is-split-scroll .phonebook-address-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 -10px 8px;
+    padding: 8px 10px 6px;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8ed;
+  }
+
+  /* Slim, quiet scrollbars: hidden thumb until the pane is hovered */
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-main,
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    scrollbar-gutter: stable;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-main:hover,
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel:hover {
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-main::-webkit-scrollbar,
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-main::-webkit-scrollbar-track,
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-main::-webkit-scrollbar-thumb,
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-main:hover::-webkit-scrollbar-thumb,
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel:hover::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+  }
+}
+
+/* Personal details tab: full label text is kept (e.g. "Customer home branch *"). If a label
+   needs two lines in a narrow column, every field in that row lines up at the bottom, so the
+   input boxes stay on one line. */
+.phonebook-personal-box,
+.phonebook-business-section > .grid {
+  align-items: end;
+}
+
+/* the name row and the address form keep their labels on one line */
+.phonebook-name-row label > span:first-child,
+.phonebook-address-panel label > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Second row: one-line labels ("Customer home branch *" gets the widest column) */
+.phonebook-person-row {
+  align-items: end;
+}
+
+.phonebook-person-row label > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Dropdowns in the Personal details tab: Chrome draws the arrow inside the text area and adds
+   the right padding after it, so trimming the padding leaves more room for the text
+   ("Select", "Female", "Prof." are no longer cut) */
+.phonebook-personal-layout select {
+  padding-left: 0.5rem;
+  padding-right: 0.15rem;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Left pane: Personal details box and Business Ownership box line up ----------
+   Same inner edges: personal box = 1px border + 12px padding; business box = 3px left border + 10px,
+   1px right border + 12px. Smaller gap between the two boxes; no empty strip on the right of the
+   left pane (the reserved scrollbar space and right padding are removed there). */
+.phonebook-business-section {
+  margin-top: 8px;
+  padding: 8px 12px 12px 10px;
+}
+
+@media (min-width: 1100px) {
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-layout {
+    gap: 12px;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-main {
+    padding-right: 0;
+    scrollbar-gutter: auto;
+  }
+}
+
+/* ---------- Personal details tab, new arrangement ----------
+   Left: personal profile with the Addresses panel below it (scroll together).
+   Right: one blue box with Work info and Business ownership details (scrolls on its own). */
+.phonebook-personal-main > .phonebook-address-panel {
+  margin-top: 10px;
+}
+
+.phonebook-workbiz-pane {
+  min-width: 0;
+}
+
+.phonebook-workbiz-section {
+  padding: 8px 12px 12px 10px;
+}
+
+.phonebook-workbiz-section .phonebook-business-section {
+  margin-top: 12px;
+  padding: 10px 0 0;
+  border-top: 1px solid #b9d3ea;
+}
+
+.phonebook-work-section > .grid {
+  align-items: end;
+}
+
+@media (min-width: 1100px) {
+  .phonebook-personal-layout {
+    grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr);
+  }
+
+  /* the address panel is now part of the left column: no own scroll, no sticky */
+  .phonebook-address-panel,
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-address-head {
+    position: static;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-workbiz-pane {
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-workbiz-pane:hover {
+    scrollbar-color: #cbd5e1 transparent;
+  }
+}
+
+/* ---------- Right column: two different boxes ----------
+   Work info = company they WORK FOR (green-grey). Business Ownership = company they OWN (blue). */
+.phonebook-work-section {
+  padding: 8px 12px 12px 10px;
+  background: #f1f8f4;
+  border: 1px solid #c4e2cf;
+  border-left: 3px solid #2f855a;
+  border-radius: 6px;
+}
+
+.phonebook-work-section h3 {
+  color: #276749;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.phonebook-work-section input,
+.phonebook-work-section select {
+  background-color: #ffffff;
+}
+
+.phonebook-workbiz-stack .phonebook-business-section {
+  margin-top: 10px;
+  padding: 8px 12px 12px 10px;
+  border: 1px solid #b9d3ea;
+  border-left: 3px solid #1d5b87;
+}
+
+.phonebook-section-icon {
+  margin-right: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.phonebook-section-hint {
+  margin: -0.5rem 0 0.6rem;
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* ---------- Add / edit address popup ---------- */
+.phonebook-address-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 45%);
+}
+
+.phonebook-address-modal {
+  width: min(32rem, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 12px 14px 14px;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 20px 45px rgb(15 23 42 / 25%);
+}
+
+.phonebook-address-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.phonebook-address-modal-head h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.phonebook-address-modal-head button {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: #64748b;
+  border-radius: 6px;
+}
+
+.phonebook-address-modal-head button:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.phonebook-address-modal .phonebook-address-form {
+  padding: 0;
+  border: 0;
+}
+
+/* ---------- Personal details tab, final arrangement ----------
+   Left: personal profile + Work info + Business ownership (one scroll).
+   Right: the Addresses panel, with its own scroll and its heading kept at the top. */
+.phonebook-personal-main > .phonebook-workbiz-stack {
+  margin-top: 10px;
+}
+
+@media (min-width: 1100px) {
+  .phonebook-personal-layout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr);
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel {
+    max-height: 100%;
+    overflow-y: auto;
+    padding-top: 0;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-address-panel:hover {
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-address-head {
+    position: sticky;
+    top: 0;
+  }
+}
+
+/* ---------- Right pane: Addresses, then Business ownership below ----------
+   Left = personal profile + Work info. On wide screens each side scrolls on its own;
+   the right side scrolls as one (addresses + business). */
+.phonebook-right-pane {
+  min-width: 0;
+}
+
+.phonebook-right-pane > .phonebook-business-section {
+  margin-top: 10px;
+  padding: 8px 12px 12px 10px;
+  border: 1px solid #b9d3ea;
+  border-left: 3px solid #1d5b87;
+}
+
+@media (min-width: 1100px) {
+  .phonebook-profile-content.is-split-scroll .phonebook-right-pane {
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .phonebook-profile-content.is-split-scroll .phonebook-right-pane:hover {
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  /* the address panel no longer scrolls by itself inside the right pane */
+  .phonebook-profile-content.is-split-scroll .phonebook-right-pane .phonebook-address-panel {
+    max-height: none;
+    overflow: visible;
+    padding-top: 0;
+  }
+}
+
+/* ---------- Compact Personal details tab (less scrolling) ----------
+   Hints sit on the title line; smaller paddings and gaps; boxes still line up
+   (personal: 1px border + 10px; work/business: 3px left border + 8px, 1px right border + 10px). */
+.phonebook-personal-layout .phonebook-personal-box {
+  padding: 10px;
+  row-gap: 8px;
+  column-gap: 10px;
+}
+
+.phonebook-name-row,
+.phonebook-person-row {
+  gap: 10px;
+}
+
+.phonebook-personal-main > .phonebook-workbiz-stack {
+  margin-top: 8px;
+}
+
+.phonebook-work-section,
+.phonebook-workbiz-stack .phonebook-business-section {
+  padding: 6px 10px 10px 8px;
+}
+
+.phonebook-workbiz-stack .phonebook-business-section {
+  margin-top: 8px;
+}
+
+.phonebook-work-section > div:first-child,
+.phonebook-business-section > div:first-child {
+  margin-bottom: 6px;
+}
+
+.phonebook-work-section > .grid,
+.phonebook-business-section > .grid {
+  row-gap: 8px;
+  column-gap: 10px;
+}
+
+.phonebook-section-hint,
+h3 .phonebook-section-hint {
+  margin: 0 0 0 0.35rem;
+  font-size: 11px;
+  font-weight: 400;
+  color: #64748b;
+}
+
+/* ---------- Customer since in the tab bar, left of Customer category ---------- */
+.phonebook-profile-since {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  padding: 0.15rem 0.3rem 0.15rem 0.5rem;
+  background: #f1f5f9;
+  border: 1px solid #dfe6ec;
+  border-radius: 8px;
+}
+
+.phonebook-profile-since input {
+  width: 8.5rem;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.8rem;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+/* the date box now takes the push to the right; category follows it */
+.phonebook-profile-since + .phonebook-profile-category {
+  margin-left: 0;
+}
+
+@media (max-width: 700px) {
+  .phonebook-profile-since {
+    margin: 0 0 0.35rem auto;
+  }
+}
+
+
+/* ===== LAYOUT 2026-12-16: Personal details tab as one centred column =====
+   Order: Personal details, Addresses, Work info, Business ownership.
+   The column uses the full width; the whole column scrolls,
+   and a small button says what is above / below ("Scroll down to fill Work info").
+   To undo: delete this block (and restore PersonalDetailsTab.jsx from the backup). */
+.phonebook-personal-stack {
+  position: relative;
+  min-width: 0;
+  padding: 0 0.25rem;
+}
+
+@media (min-width: 1100px) {
+  .phonebook-personal-stack {
+    padding-inline: 0.25rem; /* full width (was the middle 2/3) */
+  }
+  .phonebook-profile-content.is-split-scroll .phonebook-personal-stack {
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+}
+
+.phonebook-personal-stack > section + section {
+  margin-top: 10px;
+}
+
+.phonebook-personal-stack .phonebook-personal-box {
+  padding: 10px;
+  row-gap: 8px;
+  column-gap: 10px;
+}
+
+.phonebook-personal-stack select {
+  padding-left: 0.5rem;
+  padding-right: 0.15rem;
+  text-overflow: ellipsis;
+}
+
+/* Second row: Gender, Date of birth, Marital status (+ Wedding anniversary) */
+.phonebook-personal-stack .phonebook-person-row {
+  grid-template-columns: 7rem minmax(9rem, 1fr) minmax(9rem, 1fr);
+}
+
+.phonebook-personal-stack.is-married .phonebook-person-row {
+  grid-template-columns: 7rem minmax(9rem, 1fr) minmax(9rem, 1fr) minmax(9rem, 1fr);
+}
+
+/* Third row: Customer home branch and Customer since */
+.phonebook-branch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.phonebook-branch-row label > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .phonebook-personal-stack .phonebook-person-row,
+  .phonebook-personal-stack.is-married .phonebook-person-row,
+  .phonebook-branch-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* Addresses: no own scroll or sticky heading inside the column */
+.phonebook-personal-stack .phonebook-address-panel,
+.phonebook-profile-content.is-split-scroll .phonebook-personal-stack .phonebook-address-panel {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+
+.phonebook-profile-content.is-split-scroll .phonebook-personal-stack .phonebook-address-head {
+  position: static;
+}
+
+.phonebook-personal-stack .phonebook-work-section,
+.phonebook-personal-stack .phonebook-business-section {
+  padding: 6px 10px 10px 8px;
+}
+
+.phonebook-personal-stack .phonebook-business-section {
+  border: 1px solid #b9d3ea;
+  border-left: 3px solid #1d5b87;
+}
+
+/* "Scroll down to fill Work info" / "Scroll up to fill Addresses" */
+.phonebook-scroll-hint {
+  position: sticky;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  margin: 0 auto;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1d5b87;
+  background: #eaf3fb;
+  border: 1px solid #b9d3ea;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+}
+
+.phonebook-scroll-hint:hover {
+  background: #d9eaf8;
+}
+
+.phonebook-scroll-hint.is-up {
+  top: 4px;
+  margin-bottom: 6px;
+}
+
+.phonebook-scroll-hint.is-down {
+  bottom: 6px;
+  margin-top: 8px;
+}
+/* ===== end LAYOUT 2026-12-16 ===== */
