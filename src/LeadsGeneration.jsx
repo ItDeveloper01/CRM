@@ -1456,7 +1456,21 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
         deepLeadCopy.category.status = deepLeadCopy.leadStatus; // Update the category with the response data
         alert("Lead updated successfully!");
-        onSaveSuccess(response.data.result); // Call the callback function after successful update
+        //onSaveSuccess(response.data.result);
+        //         if (typeof onSaveSuccess === "function") {
+        //     onSaveSuccess(response.data.result);
+        // } // Call the callback function after successful update
+
+        console.log("Callback type:", typeof onSaveSuccess);
+
+        if (typeof onSaveSuccess === "function") {
+          onSaveSuccess(response.data.result);
+        } else {
+          console.error("onSaveSuccess is null.");
+        }
+
+        onClose();
+        navigate("/dashboard");
 
 
         // Close the modal after successful update
