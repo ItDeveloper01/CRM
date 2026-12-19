@@ -112,38 +112,23 @@ const handleLogin = async (e) => {
 
     if (err.response && err.response.data) {
 
-      console.log(
-        "Status:",
-        err.response.status
-      );
+        console.log("Status:", err.response.status);
+        console.log("Backend response:", err.response.data);
 
-      console.log(
-        "Error message:",
-        err.response
-      );
+        // Get exception message from backend
+        const backendMessage = err.response.data?.message;
 
-      setErrorMsg(
-        err.response.data.error
-      );
-
-      setError(
-        err.response.data
-      );
+        setErrorMsg(
+            backendMessage || "Login failed. Please try again."
+        );
 
     } else {
 
-      setError("Invalid credentials");
+        setErrorMsg("Unable to connect to server. Please try again.");
 
-      setErrorMsg("Invalid credentials");
-
-      console.log(
-        "Error:",
-        err
-      );
-
-      alert("Server unreachable");
+        console.log("Network Error:", err);
     }
-  }
+}
 };
   return (
     // <div className='flex h-screen items-center justify-center bg-gray-100'>
@@ -190,7 +175,11 @@ const handleLogin = async (e) => {
             className='w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700'>
             Login
           </button>
-          {errorMsg && <div style={{ color: "red" }}>{errorMsg}</div>}
+          {errorMsg && (
+    <div style={{ color: "red" }}>
+        {errorMsg}
+    </div>
+)}
         </form>
       </div>
     </div>
