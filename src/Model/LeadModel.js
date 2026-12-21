@@ -15,6 +15,9 @@ export const LeadObj = {
   // leadStatus: "Open",
   leadStatus: 1,
   leadStatusReason: null,
+  // Release V8 · Competitor losses: which company, when the reason is "Competitor"
+  competitorId: null,
+  otherCompetitor: null,
   reasonDescription: null,
   
   city: "",

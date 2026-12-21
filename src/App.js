@@ -51,6 +51,12 @@ import SessionExpiryGuard from './SessionExpiryGuard';
 
 // Loaded on demand: the email editor (Jodit) is large and only admins use it.
 const EmailCommunication = React.lazy(() => import('./EmailCommunicationScreens/EmailCommunication'));
+const CallOutreach = React.lazy(() => import('./CallOutreach/CallOutreach')); // Release V8 · Call Outreach
+const CallOutreachMyCalls = React.lazy(() => import('./CallOutreach/MyCalls')); // Release V8 · Call Outreach: staff calls
+const OutreachReport = React.lazy(() => import('./CallOutreach/OutreachReport')); // Release V8 · Call Outreach: report
+const OutreachBatchDetail = React.lazy(() => import('./CallOutreach/OutreachDetail').then((m) => ({ default: m.OutreachBatchDetail })));
+const OutreachStaffDetail = React.lazy(() => import('./CallOutreach/OutreachDetail').then((m) => ({ default: m.OutreachStaffDetail })));
+const OutreachResultsDetail = React.lazy(() => import('./CallOutreach/OutreachDetail').then((m) => ({ default: m.OutreachResultsDetail })));
 
 
 const BYPASS_CONTEXT_WRAPPER = true;
@@ -524,6 +530,68 @@ export default function App() {
                   <Route
                     path='/PhoneBookRevamp'
                     element={<PhoneBookRevamp />}
+                  />
+
+                  {/* ==================================================
+                        Call Outreach (Release V8; each API call checks
+                        the CallOutreach permission)
+                  ================================================= */}
+                  {/* Assign Contacts: its own menu under Call Outreach. /CallOutreach (the parent) opens it too. */}
+                  <Route
+                    path='/CallOutreach/Assign'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading Call Outreach...</div>}>
+                        <CallOutreach />
+                      </React.Suspense>
+                    }
+                  />
+                  <Route
+                    path='/CallOutreach'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading Call Outreach...</div>}>
+                        <CallOutreach />
+                      </React.Suspense>
+                    }
+                  />
+                  <Route
+                    path='/CallOutreach/MyCalls'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading...</div>}>
+                        <CallOutreachMyCalls />
+                      </React.Suspense>
+                    }
+                  />
+                  <Route
+                    path='/CallOutreach/Report'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading...</div>}>
+                        <OutreachReport />
+                      </React.Suspense>
+                    }
+                  />
+                  <Route
+                    path='/CallOutreach/Report/Batch/:batchId'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading...</div>}>
+                        <OutreachBatchDetail />
+                      </React.Suspense>
+                    }
+                  />
+                  <Route
+                    path='/CallOutreach/Report/Staff/:userId'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading...</div>}>
+                        <OutreachStaffDetail />
+                      </React.Suspense>
+                    }
+                  />
+                  <Route
+                    path='/CallOutreach/Report/Results'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading...</div>}>
+                        <OutreachResultsDetail />
+                      </React.Suspense>
+                    }
                   />
 
 
