@@ -7,6 +7,9 @@ import { LeadObj } from "./Model/LeadModel";
 import { useGetSessionUser } from "./SessionContext";
 import { ChartNoAxesColumnDecreasing } from "lucide-react";
 import { validateBeforeSubmit } from "./validations";
+// Release V8 · Competitor losses (2026-12-19): reason "Competitor" asks which company (required)
+import CompetitorPicker from "./Competitors/CompetitorPicker";
+import { COMPETITOR_REQUIRED_MESSAGE, EMPTY_COMPETITOR, isCompetitorChosen } from "./Competitors/competitorApi";
 
 
 const LeadStatusReason = ({ isOpen, onClose, onSave, handleChange, handleLostPosteponedRemarkChange, leadCategory, statusId }) => {
@@ -18,6 +21,9 @@ const LeadStatusReason = ({ isOpen, onClose, onSave, handleChange, handleLostPos
   const getReasonListEndPoint = config.apiUrl + '/MasterData/GetReasonList';
   const [errors, setErrors] = useState({});
   const [followUpDate, setFollowUpDate] = useState("");
+  const [competitor, setCompetitor] = useState(EMPTY_COMPETITOR);
+  const isCompetitorReason = String(leadStatusReason.find((r) => String(r.id) === String(selectedReason))?.reasonName || "")
+    .trim().toLowerCase() === "competitor";
 
   //Commented on 20.03.2026
   // useEffect(() => {
@@ -147,6 +153,12 @@ const LeadStatusReason = ({ isOpen, onClose, onSave, handleChange, handleLostPos
       return;
     }
 
+    // Release V8 · Competitor losses: which company is required for the reason "Competitor"
+    if (isCompetitorReason && !isCompetitorChosen(competitor)) {
+      setErrors({ competitor: COMPETITOR_REQUIRED_MESSAGE });
+      return;
+    }
+
     //ONLY for Postponed
     if (statusId == 3) {
       if (!followUpDate) {
@@ -169,7 +181,10 @@ const LeadStatusReason = ({ isOpen, onClose, onSave, handleChange, handleLostPos
       reason: selectedReason,
       remark: selectedRemarks,
       followUpDate: followUpDate,
+      competitorId: isCompetitorReason ? competitor.competitorId : null,
+      otherCompetitor: isCompetitorReason && competitor.competitorId == null ? competitor.otherCompetitor : null,
     });
+    setCompetitor(EMPTY_COMPETITOR);
 
     // reset
     setSelectedReason("");
@@ -181,6 +196,7 @@ const LeadStatusReason = ({ isOpen, onClose, onSave, handleChange, handleLostPos
     const selectedId = e.target.value;
     let tempReason = leadStatusReason.find(s => s.id == selectedId) || null;
     setSelectedReason(selectedId);
+    setErrors((prev) => ({ ...prev, reason: undefined, competitor: undefined }));
     console.log("Category Changed...", selectedReason);
     // const selectedRemarks = e.target.value;
     // setSelectedRemarks(selectedRemarks);
@@ -200,6 +216,7 @@ const LeadStatusReason = ({ isOpen, onClose, onSave, handleChange, handleLostPos
   const handleCancel = () => {
     setSelectedReason("");
     setSelectedRemarks("");
+    setCompetitor(EMPTY_COMPETITOR);
     setErrors({});
 
     onClose(); // parent ko bol do close kare
@@ -210,7 +227,7 @@ const LeadStatusReason = ({ isOpen, onClose, onSave, handleChange, handleLostPos
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-2xl shadow-xl p-6 w-96 animate-fadeIn">
+      <div className="bg-white rounded-2xl shadow-xl p-6 w-[calc(100%-2rem)] max-w-md animate-fadeIn">
         <h2 className="text-lg font-semibold text-gray-800 mb-3">
           Please provide a reason
           <span className="text-red-500 text-lg leading-none"> *</span>
@@ -233,6 +250,18 @@ const LeadStatusReason = ({ isOpen, onClose, onSave, handleChange, handleLostPos
           ))}
         </select>
         {errors.reason && <p className="text-red-500 text-sm">{errors.reason}</p>}
+
+        {isCompetitorReason ? (
+          <CompetitorPicker
+            token={sessionUser?.token}
+            value={competitor}
+            error={errors.competitor}
+            onChange={(next) => {
+              setCompetitor(next);
+              if (isCompetitorChosen(next)) setErrors((prev) => ({ ...prev, competitor: undefined }));
+            }}
+          />
+        ) : null}
 
         <label className="label-style">Remark</label>
         <input

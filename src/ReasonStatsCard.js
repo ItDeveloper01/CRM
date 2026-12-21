@@ -290,6 +290,9 @@
 // export default ReasonStatsCard;
 
 import React, { useMemo, useState, useEffect, useRef } from "react";
+// Release V8 · Competitor losses (2026-12-19): "Lost to competitors" under the reason charts
+import CompetitorStatsTable from "./Competitors/CompetitorStatsTable";
+import { useGetSessionUser } from "./SessionContext";
 import {
   BarChart,
   Bar,
@@ -458,6 +461,12 @@ const ReasonStatsCard = ({ data }) => {
   const lostReasons = useMemo(() => aggregateReasons("lostLeadsReasonsCount"), [filteredData]);
   const postponedReasons = useMemo(() => aggregateReasons("postponedLeadsReasonsCount"), [filteredData]);
 
+  // Release V8 · Competitor losses: the same lost / postponed enquiries as the charts (same dates, same users)
+  const { user: sessionUser } = useGetSessionUser() || {};
+  const lostRows = useMemo(() => filteredData.flatMap(u => u.lostLeads || []), [filteredData]);
+  const postponedRows = useMemo(() => filteredData.flatMap(u => u.postponedLeads || []), [filteredData]);
+  const competitorCount = (list) => list.filter(r => String(r.reason).trim().toLowerCase() === "competitor").reduce((n, r) => n + r.count, 0);
+
   /* ================= RENDER ================= */
   return (
     <div className="p-4">
@@ -507,6 +516,14 @@ const ReasonStatsCard = ({ data }) => {
           barColor={UI_COLORS.postponedBar}
         />
       </div>
+
+      <CompetitorStatsTable
+        token={sessionUser?.token}
+        lostRows={lostRows}
+        postponedRows={postponedRows}
+        competitorReasonLost={competitorCount(lostReasons)}
+        competitorReasonPostponed={competitorCount(postponedReasons)}
+      />
     </div>
   );
 };

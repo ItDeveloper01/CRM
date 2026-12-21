@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import logo from "./logo.svg";
-import { LogOut, Settings, User, Bell, Check } from "lucide-react";
+import { LogOut, Settings, User, Bell, Check, Menu } from "lucide-react";
 import { useGetSessionUser } from "./SessionContext";
 import { ErrorMessages } from "./Constants";
 import { useNavigate } from "react-router-dom";
@@ -193,11 +193,22 @@ const leadDeatilsClicked = (notification) => {
   };
 
   return (
-    <header className="h-16 bg-white shadow flex items-center justify-between px-4 relative">
+    <header className="h-14 md:h-16 bg-white shadow flex items-center justify-between px-3 md:px-4 relative shrink-0">
 
-      <img src={logo} alt="Logo" className="h-10 w-auto" />
+      <div className="flex items-center gap-2">
+        {/* Phones: the sidebar is hidden, this button opens it (Release V8) */}
+        <button
+          type="button"
+          className="md:hidden -ml-1 p-2 rounded-lg text-gray-700 hover:bg-gray-100"
+          onClick={() => window.dispatchEvent(new Event("crm:open-sidebar"))}
+          aria-label="Open menu"
+        >
+          <Menu size={22} />
+        </button>
+        <img src={logo} alt="Logo" className="h-8 md:h-10 w-auto" />
+      </div>
 
-      <div className="flex items-center gap-6 relative">
+      <div className="flex items-center gap-4 md:gap-6 relative">
 
         {/* 🔔 Notifications */}
         <div className="relative" ref={notifRef}>
@@ -217,7 +228,7 @@ const leadDeatilsClicked = (notification) => {
           </div>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-3 w-80 bg-white border rounded-lg shadow-lg z-50 max-h-96 overflow-y-auto">
+            <div className="absolute right-0 mt-3 w-80 max-w-[calc(100vw-1.5rem)] bg-white border rounded-lg shadow-lg z-50 max-h-96 overflow-y-auto">
 
               {notifications.length === 0 ? (
                 <div className="p-3 text-sm text-gray-500">

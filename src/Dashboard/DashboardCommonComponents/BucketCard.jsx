@@ -410,7 +410,8 @@ const HeaderText = ({
    FILTER POPOVER
 ========================================================= */
 
-const FilterPopover = ({
+// Release V8 · Call Outreach also uses this (header filters look the same everywhere)
+export const FilterPopover = ({
     filterKey,
     title,
     value,
@@ -814,7 +815,8 @@ const FilterPopover = ({
    SORTABLE / FILTERABLE HEADER
 ========================================================= */
 
-const SortFilterHeader = ({
+// Release V8 · Call Outreach also uses this (header filters look the same everywhere)
+export const SortFilterHeader = ({
     text,
     sortKey,
     filterKey,

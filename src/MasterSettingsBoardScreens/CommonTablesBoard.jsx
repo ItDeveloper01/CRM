@@ -4,6 +4,8 @@ import { useGetSessionUser } from "../../src/SessionContext";
 import { useMessageBox } from "../Notification"; 
 import { MESSAGE_TYPES } from "../Constants" ;
 import { Trash2, Undo2, XCircle } from "lucide-react";
+// Release V8 · Competitor losses (2026-12-19): possible duplicates + Merge under the Competitors table
+import CompetitorDuplicates from "../Competitors/CompetitorDuplicates";
 
 
 
@@ -89,6 +91,7 @@ export default function CommonTablesBoard({
   const [tables, setTables] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tableSearch, setTableSearch] = useState("");
+  const [reloadKey, setReloadKey] = useState(0); // Release V8: reload after a competitor merge
    const { showMessage } = useMessageBox();
 
   const { user } = useGetSessionUser();
@@ -138,7 +141,7 @@ export default function CommonTablesBoard({
     };
 
     if (user?.token) load();
-  }, [user,refreshKey]);
+  }, [user,refreshKey,reloadKey]);
 
   // ================= HELPERS =================
   const markDirty = (row, updates) => ({
@@ -490,6 +493,8 @@ const handleUndoAll = (tableId) => {
       alert("Saved successfully ✅");
     } catch (err) {
       console.error("Save error:", err);
+      // Release V8: show why the API refused, e.g. "KESARI tours is already in the list as Kesari Tours."
+      if (err?.response?.data?.message) showMessage(err.response.data.message, MESSAGE_TYPES.WARNING);
     }
   };
 const handleUndoRow = (tableId, row) => {
@@ -722,6 +727,10 @@ return (
               </button>
             )}
           </div>
+
+          {table.id === 4 ? (
+            <CompetitorDuplicates token={user?.token} onChanged={() => setReloadKey((k) => k + 1)} />
+          ) : null}
         </div>
       ))}
     </div>

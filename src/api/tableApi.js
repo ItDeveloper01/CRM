@@ -23,6 +23,12 @@ export const TABLE_API_MAP = {
     save: "/MasterTables/SaveCustomerTypeTable",
     checkActiveRecords: "/MasterTables/CheckCanDeleteCustomerType" // ✅ NEW endpoint for delete validation
   },
+  // Release V8 · Call Outreach (2026-12-17): companies customers booked with instead (CRMMaster.CompetitorMaster)
+  4: {
+    fetch: "/MasterTables/GetCompetitorTable",
+    save: "/MasterTables/SaveCompetitorTable",
+    checkActiveRecords: "/MasterTables/CheckCanDeleteCompetitor"
+  },
 };
 
 const GET_ENQUIRY_MODE_TABLE_API = BASE_URL + "/MasterTables/GetEnquiryModeTable";
@@ -72,6 +78,15 @@ export const fetchTablesApi = async (token) => {
      const mappedCustomerTypeTable = mapCustomerTypeTable(customerTypeTable.data);
      tableArray.push(mappedCustomerTypeTable);
      console.log("📊 Mapped customer type table:", mappedCustomerTypeTable);
+
+      // Release V8 · Call Outreach: Competitors
+      const competitorTable = await axios.get(BASE_URL + TABLE_API_MAP[4].fetch, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+    });
+     tableArray.push(mapCompetitorTable(competitorTable.data));
 
 
     return tableArray; // ✅ SAME as mock format
@@ -301,3 +316,22 @@ const createTable = ({ id, title, headers, data, rowMapper }) => {
     })),
   };
 };
+// Release V8 · Call Outreach (2026-12-17): Competitors, picked on a call when a customer booked elsewhere
+const mapCompetitorTable = (data) => ({
+  id: 4,
+  title: "Competitors",
+  columns: enquiryModeColumns,
+  headers: enquiryModeColumns,
+  rows: data.map((item) => ({
+    Id: item.id,
+    Name: item.propertyName,
+    Active: item.isActive ? "Active" : "Inactive",
+    "Created By": item.createdBy,
+    "Created On": item.createdOn,
+    isNew: false,
+    isDirty: false,
+    isEditing: false,
+    canBeDeleted: item.canBeDeleted,
+    errors: {},
+  })),
+});

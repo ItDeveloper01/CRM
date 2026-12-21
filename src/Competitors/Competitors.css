@@ -1,0 +1,81 @@
+/* Release V8 · Competitor losses: the shared competitor box (Tailwind gray / blue, like the lead form) */
+.cp-picker { margin: 0.25rem 0 0.5rem; text-align: left; }
+.cp-label { display: block; font-size: 0.875rem; font-weight: 500; color: #374151; margin-bottom: 0.25rem; }
+.cp-star { color: #ef4444; }
+.cp-box { position: relative; }
+.cp-input { width: 100%; height: 2.5rem; padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 0.5rem; background: #fff; font-size: 0.875rem; }
+.cp-input:focus { outline: none; box-shadow: 0 0 0 2px #93c5fd; border-color: #3b82f6; }
+.cp-input.is-error { border-color: #ef4444; }
+.cp-options { position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 2px); max-height: 14rem; overflow-y: auto;
+  margin: 0; padding: 0.25rem 0; list-style: none; background: #fff; border: 1px solid #d1d5db; border-radius: 0.5rem; box-shadow: 0 8px 20px rgba(0,0,0,0.12); }
+.cp-option { padding: 0.45rem 0.75rem; font-size: 0.875rem; color: #1f2937; cursor: pointer; }
+.cp-option.is-active, .cp-option:hover { background: #eff6ff; }
+.cp-option.is-typed { color: #2563eb; border-top: 1px solid #f3f4f6; }
+.cp-note { margin: 0.35rem 0 0; font-size: 0.8rem; color: #6b7280; }
+.cp-note.is-ok { color: #047857; }
+.cp-error { margin: 0.3rem 0 0; font-size: 0.8rem; color: #ef4444; }
+.cp-ask { margin-top: 0.4rem; padding: 0.5rem 0.65rem; border-radius: 0.5rem; background: #eff6ff; color: #1e3a8a; font-size: 0.85rem; }
+.cp-ask p { margin: 0 0 0.4rem; }
+.cp-ask-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.cp-button { padding: 0.35rem 0.7rem; border-radius: 0.4rem; border: 1px solid #93c5fd; background: #fff; color: #1d4ed8; font-size: 0.8rem; cursor: pointer; }
+.cp-button.is-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.cp-button:hover { filter: brightness(0.96); }
+@media (max-width: 640px) { .cp-ask-buttons .cp-button { flex: 1 1 100%; } .cp-input { height: 2.75rem; font-size: 1rem; } }
+
+/* Master Settings › Competitors: possible duplicates */
+.cd-panel { margin-top: 0.75rem; padding: 0.6rem 0.75rem; border: 1px solid #e5e7eb; border-radius: 0.5rem; background: #f9fafb; }
+.cd-title { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.3rem; font-size: 0.9rem; font-weight: 600; color: #1f2937; }
+.cd-count { min-width: 1.3rem; padding: 0 0.35rem; border-radius: 999px; background: #f59e0b; color: #fff; font-size: 0.75rem; text-align: center; }
+.cd-hint, .cd-empty { margin: 0 0 0.4rem; font-size: 0.8rem; color: #6b7280; }
+.cd-list { margin: 0; padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; }
+.cd-pair { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem;
+  padding: 0.45rem 0; border-top: 1px solid #e5e7eb; font-size: 0.85rem; }
+.cd-pair:first-child { border-top: 0; }
+.cd-names { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem; min-width: 0; }
+.cd-name small { color: #6b7280; }
+.cd-and { color: #9ca3af; }
+.cd-auto { margin-left: 0.3rem; padding: 0 0.35rem; border-radius: 0.3rem; background: #fef3c7; color: #92400e; font-size: 0.7rem; font-style: normal; }
+.cd-buttons { display: flex; gap: 0.4rem; }
+.cp-button:disabled { opacity: 0.5; cursor: default; }
+.cd-buttons { flex-wrap: wrap; }
+@media (max-width: 640px) { .cd-buttons { width: 100%; } .cd-buttons .cp-button { flex: 1 1 100%; } }
+
+/* Analytics › Reason Stats: Lost to competitors (headings and Total fixed, rows scroll; capsule rows on phones) */
+.cs-card { margin-top: 1.5rem; border: 1px solid #e5e7eb; border-radius: 0.75rem; background: #fff; }
+.cs-head { padding: 0.75rem 1rem 0.5rem; }
+.cs-title { margin: 0; font-weight: 600; color: #b91c1c; }
+.cs-sub, .cs-empty { margin: 0.2rem 0 0; font-size: 0.8rem; color: #6b7280; }
+.cs-empty { padding: 0 1rem 1rem; }
+.cs-table-box { max-height: 22rem; overflow-y: auto; border-top: 1px solid #e5e7eb; }
+.cs-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.cs-table thead th { position: sticky; top: 0; z-index: 1; background: #f9fafb; text-align: left; font-weight: 600; color: #374151;
+  padding: 0.5rem 0.75rem; border-bottom: 1px solid #e5e7eb; }
+.cs-table td { padding: 0.45rem 0.75rem; border-bottom: 1px solid #f3f4f6; color: #1f2937; }
+.cs-table tfoot td { position: sticky; bottom: 0; background: #f9fafb; font-weight: 600; border-top: 1px solid #e5e7eb; }
+.cs-table .cs-num { text-align: right; white-space: nowrap; width: 1%; }
+.cs-serial { color: #9ca3af; }
+.cs-total { font-weight: 600; }
+.cs-name .cd-auto { margin-left: 0.4rem; }
+.cs-unknown td { color: #6b7280; font-style: italic; }
+.cs-share { width: 30%; min-width: 9rem; }
+.cs-share .cs-bar { display: inline-block; vertical-align: middle; width: calc(100% - 3rem); height: 0.55rem; border-radius: 999px; background: #fee2e2; overflow: hidden; }
+.cs-share .cs-bar > span { display: block; height: 100%; background: #e53935; border-radius: 999px; }
+.cs-pct { display: inline-block; min-width: 2.6rem; text-align: right; font-size: 0.8rem; color: #4b5563; }
+
+@media (max-width: 640px) {
+  .cs-table thead { display: none; }
+  .cs-table, .cs-table tbody, .cs-table tfoot { display: block; }
+  .cs-table tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.4rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid #f3f4f6; }
+  .cs-table td { padding: 0; border: 0; }
+  .cs-table .cs-num { width: auto; }
+  .cs-table .cs-serial { order: 0; flex: 0 0 1.3rem; text-align: left; }
+  .cs-table .cs-name { order: 1; flex: 1 1 0; min-width: calc(100% - 5rem); font-weight: 600; }
+  .cs-table .cs-total { order: 2; flex: 0 0 auto; margin-left: auto; font-size: 1rem; }
+  .cs-table td[data-label="Lost"] { margin-left: 1.7rem; }
+  .cs-table td[data-label="Lost"], .cs-table td[data-label="Postponed"], .cs-table td.cs-share[data-label] {
+    order: 3; padding: 0.05rem 0.45rem; border-radius: 999px; background: #f3f4f6; font-size: 0.75rem; width: auto; min-width: 0; text-align: left; }
+  .cs-table td[data-label="Lost"]::before, .cs-table td[data-label="Postponed"]::before { content: attr(data-label) " "; color: #6b7280; }
+  .cs-table td.cs-share .cs-bar { display: none; }
+  .cs-table tfoot tr { background: #f9fafb; }
+  .cs-table tfoot td:empty { display: none; }
+}

@@ -32,7 +32,9 @@ import {
   Ticket,
   ClipboardList,
   BarChart4,
-  Mail
+  Mail,
+  PhoneOutgoing,
+  PhoneCall
 } from "lucide-react";
 
 import {
@@ -113,7 +115,17 @@ const iconMap = {
   operations: ClipboardList,
   analytics: BarChart4,
 
-  smtpsettings: Settings
+  smtpsettings: Settings,
+
+  // Release V8 · Call Outreach
+  calloutreach: PhoneOutgoing,
+  "call outreach": PhoneOutgoing,
+  "my calls": PhoneCall,
+  mycalls: PhoneCall,
+  "outreach report": BarChart3,
+  outreachreport: BarChart3,
+  "assign contacts": UserPlus,
+  assigncontacts: UserPlus
 };
 
 
@@ -330,6 +342,9 @@ const dummyReminders = [
    SIDEBAR
    ========================================================= */
 
+const PHONE_MAX_WIDTH = 768;   // below this the open sidebar slides over the page
+const SMALL_SCREEN_WIDTH = 1024; // below this (phones, tablets) it starts collapsed
+
 export default function Sidebar() {
 
   const location =
@@ -344,10 +359,29 @@ export default function Sidebar() {
      STATE
      ======================================================= */
 
+  // Phones and tablets start with the sidebar collapsed to icons; on phones (narrower than
+  // Tailwind's md, 768px) the open sidebar slides over the page instead of squeezing it (Release V8).
   const [
     sidebarOpen,
     setSidebarOpen
-  ] = useState(true);
+  ] = useState(() => typeof window === "undefined" || window.innerWidth >= SMALL_SCREEN_WIDTH);
+
+  // Phones: the closed sidebar is hidden, and the top bar's menu button opens it (Release V8)
+
+  useEffect(() => {
+
+    const open = () => setSidebarOpen(true);
+
+    window.addEventListener("crm:open-sidebar", open);
+
+    return () => window.removeEventListener("crm:open-sidebar", open);
+
+  }, []);
+
+
+  useEffect(() => {
+    if (window.innerWidth < PHONE_MAX_WIDTH) setSidebarOpen(false);
+  }, [location.pathname]);
 
   const [
     menuTree,
@@ -1202,11 +1236,15 @@ useEffect(() => {
      ========================================================= */
 
   return (
-
+    <>
+    {sidebarOpen ? (
+      <div className="md:hidden fixed inset-0 z-30 bg-black/30" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
+    ) : null}
     <aside
       className={`
         relative
         z-40
+        ${sidebarOpen ? "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:shadow-xl max-md:!w-[220px]" : "max-md:hidden"}
 
         ${
           sidebarOpen
@@ -1678,7 +1716,7 @@ useEffect(() => {
       {renderFlyout()}
 
     </aside>
-
+    </>
   );
 
 }

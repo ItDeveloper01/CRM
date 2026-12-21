@@ -42,6 +42,7 @@ import { MESSAGE_TYPES } from './Constants';
 import { ConsoleLogger } from '@microsoft/signalr/dist/esm/Utils';
 import { LoadingOverlay } from "./LeadsSharedTable";
 import { MessageType } from '@microsoft/signalr';
+import WhatsAppButton from './WhatsApp/WhatsAppButton'; // Release V8 · WhatsApp
 console.log("LeadHolidays =", LeadHolidays);
 
 
@@ -51,6 +52,11 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
   const [visadObj, setVisaObj] = useState(getEmptyVisaObj());
   const location = useLocation();
   const reminderState = location.state;
+  // Release V8 · Call Outreach: "Create lead" on My calls opens this form with the contact's
+  // country code + mobile (and the "Call Outreach" enquiry source), then comes back to My calls.
+  const callOutreachPrefill = location.state?.callOutreach || null;
+  const afterSaveRoute = callOutreachPrefill?.returnTo || "/dashboard";
+  const callOutreachCheckDone = useRef(false);
   const { showMessage } = useMessageBox();
 
   const isCreateMode = mode === "create";
@@ -716,6 +722,27 @@ const fetchLeadCategoriesByUserId = async (headers) => {
     }
   }, [lead]);
 
+  // Release V8 · Call Outreach: pre-fill the lead object with the contact's number and the source
+  useEffect(() => {
+    if (!callOutreachPrefill?.mobileNo) return;
+    setLeadObj(prev => ({
+      ...prev,
+      mobileNo: callOutreachPrefill.mobileNo,
+      mobileCountryCode: callOutreachPrefill.mobileCountryCode || prev.mobileCountryCode,
+      enquirySource: callOutreachPrefill.enquirySourceId ?? prev.enquirySource,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ...then, once, show the leads that already exist for that number (same check as leaving the mobile box)
+  useEffect(() => {
+    if (!callOutreachPrefill || callOutreachCheckDone.current) return;
+    if (leadObj?.mobileNo !== callOutreachPrefill.mobileNo || !sessionUser?.token) return;
+    callOutreachCheckDone.current = true;
+    onMobileChangeFocus(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leadObj?.mobileNo, sessionUser?.token]);
+
   useEffect(() => {
     debugger;
 
@@ -766,11 +793,16 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
         // Sirf create mode mein: list ka pehla item (India) default set karo
         const isEdit = lead && Object.keys(lead).length > 0;
-        if (!isEdit && sorted[0]) {
+        // Call Outreach: the contact's own country code; otherwise India
+        const outreachCountry = callOutreachPrefill
+          ? sorted.find(c => c.mobileCode?.trim() === callOutreachPrefill.mobileCountryCode)
+          : null;
+        const defaultCountry = outreachCountry || sorted[0];
+        if (!isEdit && defaultCountry) {
           setLeadObj(prev => ({
             ...prev,
-            mobileCountryId: sorted[0].id,
-            mobileCountryCode: sorted[0].mobileCode.trim(),
+            mobileCountryId: defaultCountry.id,
+            mobileCountryCode: defaultCountry.mobileCode.trim(),
           }));
         }
 
@@ -813,6 +845,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   //   [mobileCountryCode, leadObj.mobileCountryId, selectedCountryCode]
   // );
   const selectedCountryCode = leadObj.mobileCountryCode || '';
+  // Release V8 · WhatsApp: the name shown in the WhatsApp window
+  const leadDisplayName = [leadObj.title, leadObj.fName, leadObj.mName, leadObj.lName].map((part) => String(part ?? '').trim()).filter(Boolean).join(' ');
   // responsible  to display contry name from country code 
   const selectedMobileCountry = useMemo(
     () =>
@@ -995,7 +1029,10 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   //   setStatusReason(false);
 
   // };    // Commited on 18.03.2026
-  const handleSaveReason = ({ reason, remark, followUpDate }) => {
+  const handleSaveReason = ({ reason, remark, followUpDate, competitorId = null, otherCompetitor = null }) => {
+    // Release V8 · Competitor losses: which company, for the reason "Competitor" (the API checks it again)
+    setLeadObj(prev => ({ ...prev, competitorId, otherCompetitor }));
+
     // ✅ status update
     handleChange({
       target: { name: "leadStatus", value: pendingStatus },
@@ -1448,7 +1485,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
         console.log("upate api...", `${updateLeadApi}/${deepLeadCopy.leadID}`);
 
         debugger;
-        const response = await axios.post(updateLeadApi, deepLeadCopy, { headers: { "Content-Type": "application/json" } });
+        // Release V8 · Competitor losses: the login token tells the API who saved (the API does not require it)
+        const response = await axios.post(updateLeadApi, deepLeadCopy, { headers: { "Content-Type": "application/json", ...(sessionUser?.token ? { Authorization: `Bearer ${sessionUser.token}` } : {}) } });
 
 
         console.log("Updated lead:", response.data);
@@ -1475,7 +1513,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
         // Close the modal after successful update
         onClose();
-        navigate("/dashboard"); // Navigate after operation
+        navigate(afterSaveRoute); // Navigate after operation (Call Outreach: back to My calls)
 
       } else {  //New lead Created mode
 
@@ -1542,19 +1580,19 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
         debugger;
         await axios.post(generateLEadAPI, deepCopy, {
-          headers: { "Content-Type": "application/json" }
+          headers: { "Content-Type": "application/json", ...(sessionUser?.token ? { Authorization: `Bearer ${sessionUser.token}` } : {}) }
         }).then((response) => {
           console.log("Lead created successfully:", response.data);
            setIsDashboardLoading(false);
           alert("Lead saved successfully!");
         }).catch((error) => {
           console.error("Error saving lead:", error);
-          alert("Error while saving lead.");
+          alert(error?.response?.data?.message || "Error while saving lead.");
         }).finally(() => {
 
           setIsDashboardLoading(false);
           // Any cleanup or final actions
-          navigate("/dashboard"); // Navigate after operation
+          navigate(afterSaveRoute); // Navigate after operation (Call Outreach: back to My calls)
         });
 
 
@@ -1563,7 +1601,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
         setIsDashboardLoading(false);
       debugger;
       console.error("Error saving lead:", error);
-      alert("Error while saving lead.");
+      alert(error?.response?.data?.message || "Error while saving lead.");
     }
   };
   return (
@@ -1682,7 +1720,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
             {/* change onChange from handleChange  to handleChangeforDropdown to update it in null conditon  */}
         {/* </div>
         </div> */}
-        <div className='flex gap-4 mb-4'>
+        {/* Release V8 · WhatsApp: on phones Mobile and Email stack, so the number and its WhatsApp button have room */}
+        <div className='flex flex-col sm:flex-row gap-4 mb-4'>
           <div className='flex flex-col flex-1 min-w-0'>
             <label className='label-style'>Mobile Number<span className="text-red-500 text-lg leading-none"> *</span></label>
             {/* {isViewMode ? (
@@ -1693,7 +1732,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
                 {/* Country Code Box */}
                 <div className='w-20 shrink-0'>
-                  <ViewField value={selectedCountryCode || ''} />
+                  <ViewField value={leadObj.mobileCountryCode || '+91'} />
                 </div>
 
                 {/* Country Name - No Box */}
@@ -1710,6 +1749,9 @@ const fetchLeadCategoriesByUserId = async (headers) => {
                 <div className='flex-1 min-w-0'>
                   <ViewField value={leadObj.mobileNo || ''} />
                 </div>
+
+                {/* Release V8 · WhatsApp: open a chat with this lead (app, WhatsApp Web or download) */}
+                <WhatsAppButton countryCode={selectedCountryCode} mobileNo={leadObj.mobileNo} name={leadDisplayName} token={sessionUser?.token} withLabel alwaysShow />
 
               </div>
             ) : (
@@ -1772,6 +1814,9 @@ const fetchLeadCategoriesByUserId = async (headers) => {
                   disabled={isCheckingMobile}
                   className={`border-highlight flex-1 min-w-0 ${errors.mobileNo ? "border-red-500" : ""} ${isCheckingMobile ? "cursor-wait opacity-70" : ""}`}
                 />
+
+                {/* Release V8 · WhatsApp: always shown; greyed out until a number is typed */}
+                <WhatsAppButton countryCode={selectedCountryCode} mobileNo={leadObj.mobileNo} name={leadDisplayName} token={sessionUser?.token} withLabel alwaysShow />
               </div>
             )}
             {errors.mobileNo && !isViewMode && <p className="text-red-500 text-sm">{errors.mobileNo}</p>}
