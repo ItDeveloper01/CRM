@@ -1,17 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { addressHasContent, isOtherAddressType, resolveAddressType } from "../phoneBookV8";
 
 // Address panel on the right of the Personal details tab (compact cards like an
 // online-shop "Select a delivery address" list). Everything is typed by hand;
 // City and Area suggest values from the CRM city/area list but accept any text.
-// Only the primary address's City and Area are saved to the CRM today; the other
-// fields and extra addresses are kept with the contact in this browser.
-
-const ADDRESS_NAMES = ["Home", "Office"];
+// Release V8: the whole list is saved to the CRM (dbo.LeadAddress) with the contact's Save button.
+// The type buttons (Home, Work, Office, Other) come from CRMMaster.AddressTypeMaster.
 
 export const blankAddressDraft = () => ({
   id: `address_${Date.now()}`,
-  addressType: "Home",
+  addressTypeId: null,
+  addressName: "",
+  addressType: "",
   plotNo: "",
   lane: "",
   landmark: "",
@@ -23,14 +24,11 @@ export const blankAddressDraft = () => ({
   isPrimary: false,
 });
 
-export const addressHasContent = (address) =>
-  ["plotNo", "lane", "landmark", "area", "city", "state", "pinCode"].some(
-    (field) => String(address?.[field] || "").trim(),
-  );
-
-const validateDraft = (draft) => {
+const validateDraft = (draft, type) => {
   const errors = {};
-  if (!String(draft.addressType || "").trim()) errors.addressType = "Give the address a name.";
+  if (!draft.addressTypeId) errors.addressTypeId = "Choose an address type.";
+  if (isOtherAddressType(type) && !String(draft.addressName || "").trim())
+    errors.addressName = "Give the address a name.";
   if (!String(draft.city || "").trim()) errors.city = "City is required.";
   const pin = String(draft.pinCode || "").trim();
   const isIndia = !draft.country || /^india$/i.test(String(draft.country).trim());
@@ -61,9 +59,11 @@ function AddressLines({ address }) {
   );
 }
 
-function AddressForm({ draft, setDraft, errors, cityAreas, onSave, onCancel, isNew }) {
+function AddressForm({ draft, setDraft, errors, cityAreas, addressTypes, addressTypesError, onSave, onCancel, isNew }) {
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
-  const isCustomName = !ADDRESS_NAMES.includes(draft.addressType);
+  const isCustomName = isOtherAddressType(
+    addressTypes.find((type) => type.addressTypeId === draft.addressTypeId),
+  );
   const areaOptions = cityAreas[draft.city] || [];
   const err = (field) =>
     errors[field] ? (
@@ -92,30 +92,27 @@ function AddressForm({ draft, setDraft, errors, cityAreas, onSave, onCancel, isN
 
   return (
     <div className="phonebook-address-form" role="group" aria-label={isNew ? "New address" : "Edit address"}>
-      <div className="phonebook-address-names" role="radiogroup" aria-label="Address name">
-        {ADDRESS_NAMES.map((name) => (
+      <div className="phonebook-address-names" role="radiogroup" aria-label="Address type">
+        {addressTypes.map((type) => (
           <button
-            key={name}
+            key={type.addressTypeId}
             type="button"
             role="radio"
-            aria-checked={draft.addressType === name}
-            className={`phonebook-address-chip ${draft.addressType === name ? "is-selected" : ""}`}
-            onClick={() => set("addressType", name)}
+            aria-checked={draft.addressTypeId === type.addressTypeId}
+            className={`phonebook-address-chip ${draft.addressTypeId === type.addressTypeId ? "is-selected" : ""}`}
+            onClick={() => set("addressTypeId", type.addressTypeId)}
           >
-            {name}
+            {type.name}
           </button>
         ))}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={isCustomName}
-          className={`phonebook-address-chip ${isCustomName ? "is-selected" : ""}`}
-          onClick={() => !isCustomName && set("addressType", "")}
-        >
-          Other
-        </button>
+        {addressTypes.length === 0 && (
+          <span className="phonebook-address-error">
+            {addressTypesError || "Address types are not loaded yet."}
+          </span>
+        )}
+        {err("addressTypeId")}
       </div>
-      {isCustomName && input("addressType", "Address name", { placeholder: "e.g. Mumbai flat, Farm house", wide: true })}
+      {isCustomName && input("addressName", "Address name", { placeholder: "e.g. Mumbai flat, Farm house", wide: true, maxLength: 50 })}
       {input("plotNo", "Flat / House no., Building", { placeholder: "e.g. B-302, Sai Residency", wide: true })}
       {input("lane", "Street / Road", { placeholder: "e.g. Karve Road", wide: true })}
       {input("landmark", "Landmark", { placeholder: "e.g. Opp. City Pride", wide: true })}
@@ -180,7 +177,7 @@ function AddressDialog({ title, onCancel, children }) {
   );
 }
 
-export default function AddressPanel({ addresses = [], setAddresses, cityAreas = {} }) {
+export default function AddressPanel({ addresses = [], setAddresses, cityAreas = {}, addressTypes = [], addressTypesError = "" }) {
   // editing: null, "new" or the id of the address being edited
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState(null);
@@ -189,12 +186,17 @@ export default function AddressPanel({ addresses = [], setAddresses, cityAreas =
   const saved = addresses.filter(addressHasContent);
 
   const startAdd = () => {
-    setDraft({ ...blankAddressDraft(), addressType: saved.length ? "Office" : "Home" });
+    // suggest the first type (Home, Work, Office) the contact does not have yet
+    const used = new Set(saved.map((a) => resolveAddressType(a, addressTypes).addressTypeId));
+    const suggested =
+      addressTypes.find((type) => !isOtherAddressType(type) && !used.has(type.addressTypeId)) || addressTypes[0];
+    setDraft({ ...blankAddressDraft(), addressTypeId: suggested?.addressTypeId ?? null });
     setErrors({});
     setEditing("new");
   };
   const startEdit = (address) => {
-    setDraft({ ...blankAddressDraft(), ...address });
+    const { addressTypeId, addressName } = resolveAddressType(address, addressTypes);
+    setDraft({ ...blankAddressDraft(), ...address, addressTypeId, addressName });
     setErrors({});
     setEditing(address.id);
   };
@@ -207,7 +209,12 @@ export default function AddressPanel({ addresses = [], setAddresses, cityAreas =
     const clean = Object.fromEntries(
       Object.entries(draft).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]),
     );
-    const found = validateDraft(clean);
+    const type = addressTypes.find((item) => item.addressTypeId === clean.addressTypeId);
+    if (type) {
+      if (!isOtherAddressType(type)) clean.addressName = "";
+      clean.addressType = clean.addressName || type.name;
+    }
+    const found = validateDraft(clean, type);
     setErrors(found);
     if (Object.keys(found).length) return;
     let next =
@@ -280,6 +287,8 @@ export default function AddressPanel({ addresses = [], setAddresses, cityAreas =
             setDraft={setDraft}
             errors={errors}
             cityAreas={cityAreas}
+            addressTypes={addressTypes}
+            addressTypesError={addressTypesError}
             onSave={save}
             onCancel={cancel}
             isNew={editing === "new"}
@@ -287,8 +296,7 @@ export default function AddressPanel({ addresses = [], setAddresses, cityAreas =
         </AddressDialog>
       )}
       <p className="phonebook-address-note">
-        The primary address's City and Area are saved to the CRM. Other address
-        details are kept in this browser for now.
+        Addresses are saved to the CRM when you save the contact.
       </p>
     </aside>
   );

@@ -11,6 +11,7 @@ export default function ContactMethodsTab(props) {
     getFieldError = () => "", emergencyRelations = [], emergencyRelationsError = "",
     updateEmergencyContactValue = () => {}, addEmergencyContact = () => {},
     removeEmergencyContact = () => {}, allowUnchangedLegacyPrimaryPhone = false,
+    lockPrimaryNumber = false, // Release V8 · Phone Book access: no EditPrimaryNumber permission
   } = props;
   const [countryQueries, setCountryQueries] = useState({});
   const [countryOpen, setCountryOpen] = useState({});
@@ -234,6 +235,10 @@ export default function ContactMethodsTab(props) {
                 phoneBlurErrors[type]?.[countryCodeField];
               const phoneError = getFieldError(phoneField) ||
                 phoneBlurErrors[type]?.[phoneField];
+              const isLockedPrimary = type === "Primary" && lockPrimaryNumber;
+              const lockedTitle = isLockedPrimary
+                ? "Only a SuperAdmin can change the primary mobile number"
+                : undefined;
 
               return (
                 <tr key={code}>
@@ -255,6 +260,8 @@ export default function ContactMethodsTab(props) {
                           type="text"
                           role="combobox"
                           aria-autocomplete="list"
+                          disabled={isLockedPrimary}
+                          title={lockedTitle}
                           aria-controls={countryOptionsId}
                           aria-expanded={!!countryOpen[type]}
                           aria-activedescendant={
@@ -390,6 +397,8 @@ export default function ContactMethodsTab(props) {
                       aria-invalid={Boolean(phoneError)}
                       className={phoneError ? "phonebook-input-invalid" : ""}
                       inputMode="numeric"
+                      disabled={isLockedPrimary}
+                      title={lockedTitle}
                       value={phone.number || ""}
                       onChange={(event) =>
                         // Digits only: letters, spaces and symbols are dropped (typed or pasted)
@@ -404,6 +413,11 @@ export default function ContactMethodsTab(props) {
                     {phoneError && (
                       <span className="phonebook-contact-inline-error" role="alert">
                         {phoneError}
+                      </span>
+                    )}
+                    {isLockedPrimary && (
+                      <span className="block text-xs text-slate-500 mt-1">
+                        Only a SuperAdmin can change this number.
                       </span>
                     )}
                     {matches.length > 0 && (

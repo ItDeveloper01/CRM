@@ -2428,3 +2428,72 @@ h3 .phonebook-section-hint {
   margin-top: 8px;
 }
 /* ===== end LAYOUT 2026-12-16 ===== */
+
+/* Release V8 · Phone Book access: "Show customers of" (team view) */
+.phonebook-search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.phonebook-search-row > .phonebook-search {
+  flex: 1 1 auto;
+}
+.phonebook-owner-filter {
+  display: flex;
+  flex: 0 1 11rem;
+  min-width: 7rem;
+}
+@media (max-width: 480px) {
+  .phonebook-search-row { flex-wrap: wrap; }
+  .phonebook-owner-filter { flex: 1 1 100%; }
+}
+.phonebook-owner-filter select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.875rem;
+  color: #1e293b;
+  background: #fff;
+  border: 1px solid #d5dee6;
+  border-radius: 10px;
+}
+
+/* Release V8 · list loads page by page */
+.phonebook-load-more {
+  padding: 0.75rem 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #8090a0;
+}
+
+/* Release V8 · labelled "Show customers of", creator and enquiry statistics */
+.phonebook-search-row { align-items: flex-end; }
+.phonebook-owner-filter { flex-direction: column; gap: 0.2rem; }
+.phonebook-owner-filter-label { font-size: 0.72rem; color: #5b6b7b; white-space: nowrap; }
+.phonebook-contact-copy > .phonebook-contact-createdby { font-size: 0.72rem; color: #7b8996; }
+.phonebook-enquiry-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.phonebook-enquiry-chip { padding: 0 0.4rem; border-radius: 6px; font-size: 0.7rem; line-height: 1.3rem; white-space: nowrap; }
+.phonebook-enquiry-chip.is-open { background: #faeeda; color: #633806; }
+.phonebook-enquiry-chip.is-confirmed { background: #eaf3de; color: #27500a; }
+.phonebook-enquiry-chip.is-postponed { background: #e6f1fb; color: #0c447c; }
+.phonebook-enquiry-chip.is-lost { background: #fcebeb; color: #791f1f; }
+
+/* Release V8 · Enquiries tab (Call Outreach "View travels" panel inside Phone Book) */
+.call-outreach.phonebook-enquiries { display: block; height: auto; min-height: 0; padding: 0; background: transparent; }
+.call-outreach.phonebook-enquiries .co-summary { border: 1px solid var(--co-border); border-radius: 10px; margin-bottom: 0.6rem; }
+.co-vertical-counts { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.6rem; }
+.co-vertical-count { padding: 0.15rem 0.55rem; border: 1px solid var(--co-border); border-radius: 6px; font-size: 0.78rem; color: var(--co-text); }
+.co-vertical-count strong { margin-left: 0.2rem; color: var(--co-ink); }
+.phonebook-enquiry-chip.is-neutral { background: #f1f5f9; color: #334155; }
+
+/* Release V8 · Customer history: three short rows on the right of the details header (above Customer category) */
+.phonebook-profile-history { margin: 0 0 0 auto; display: grid; grid-template-columns: auto auto; column-gap: 0.6rem; row-gap: 0.1rem; font-size: 0.78rem; line-height: 1.25rem; flex-shrink: 0; }
+.phonebook-profile-history > div { display: contents; }
+.phonebook-profile-history dt { color: #7b8996; text-align: right; }
+.phonebook-profile-history dd { margin: 0; color: #334155; font-weight: 500; }
+@media (max-width: 640px) {
+  .phonebook-profile-header { flex-wrap: wrap; }
+  .phonebook-profile-history { margin-left: 0; width: 100%; justify-content: start; }
+  .phonebook-profile-history dt { text-align: left; }
+}

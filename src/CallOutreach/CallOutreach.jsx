@@ -12,13 +12,13 @@ import { useGetSessionUser } from "../SessionContext";
 import { getPhoneBookBranches } from "../api/phoneBookApi";
 import {
   getCallOutreachCities,
+  getEnquiryTypesForFilter,
   getCallOutreachContacts,
 } from "../api/callOutreachApi";
 import {
   activeFilterCount,
   ASSIGNED_OPTIONS,
   LAST_RESULT_OPTIONS,
-  CATEGORIES,
   countLabel,
   describeAssignResult,
   isAssignable,
@@ -124,6 +124,7 @@ export default function CallOutreach() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [cities, setCities] = useState([]);
+  const [enquiryTypes, setEnquiryTypes] = useState([]); // [{ id, name }] from LeadCategoryMaster
   const [branches, setBranches] = useState([]);
   const [travelsFor, setTravelsFor] = useState(null);
   // Ticked people (kept across pages), or "all matching these filters"
@@ -156,6 +157,9 @@ export default function CallOutreach() {
     getCallOutreachCities(token, controller.signal)
       .then((list) => setCities(Array.isArray(list) ? list : []))
       .catch(() => setCities([]));
+    getEnquiryTypesForFilter(token, controller.signal)
+      .then((list) => setEnquiryTypes(Array.isArray(list) ? list : []))
+      .catch(() => setEnquiryTypes([]));
     getPhoneBookBranches(token, controller.signal)
       .then((list) => setBranches(Array.isArray(list) ? list : []))
       .catch(() => setBranches([]));
@@ -399,11 +403,11 @@ export default function CallOutreach() {
             </select>
           </label>
 
-          <label className={`co-field${fieldSet("category")}`}>
+          <label className={`co-field${fieldSet("categoryId")}`}>
             <span>Enquiry type</span>
-            <select value={filters.category} onChange={(event) => updateFilter("category", event.target.value)}>
+            <select value={filters.categoryId} onChange={(event) => updateFilter("categoryId", event.target.value)}>
               <option value="">Any type</option>
-              {CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+              {enquiryTypes.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
             </select>
           </label>
 

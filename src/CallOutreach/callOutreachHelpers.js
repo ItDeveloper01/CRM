@@ -9,7 +9,6 @@ export const SEGMENTS = [
   { key: "all", label: "All contacts", countKey: "all" },
 ];
 
-export const CATEGORIES = ["Holiday", "Visa", "Air Ticket", "Car Rental"];
 
 export const SORTS = [
   { key: "lastTrip", label: "Last trip (newest)" },
@@ -46,7 +45,7 @@ export const DEFAULT_FILTERS = {
   search: "",
   city: "",
   homeBranchId: "",
-  category: "",
+  categoryId: "", // CRMMaster.LeadCategoryMaster Id (choices from GetEnquiryTypesForFilter)
   minTrips: "",
   lastTripFrom: "",
   lastTripTo: "",
@@ -325,7 +324,7 @@ export function toApiQuery(filters, page) {
 
 /** How many filters (besides the quick filter and sort) are in use, for the "Clear" button. */
 export function activeFilterCount(filters) {
-  const used = ["search", "city", "homeBranchId", "category", "minTrips", "lastTripFrom", "lastTripTo", "lastLostFrom", "lastLostTo",
+  const used = ["search", "city", "homeBranchId", "categoryId", "minTrips", "lastTripFrom", "lastTripTo", "lastLostFrom", "lastLostTo",
     "lastPostponedFrom", "lastPostponedTo", "noEnquiryForDays"]
     .filter((key) => String(filters?.[key] ?? "").trim() !== "").length;
   const assigned = filters?.assigned ?? DEFAULT_FILTERS.assigned;

@@ -7,18 +7,35 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Globe, Monitor, X } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
-import { getWhatsAppChatLinksForLead, getWhatsAppChatLinksForNumber } from "./whatsAppApi";
+import {
+  getWhatsAppChatLinksForLead,
+  getWhatsAppChatLinksForNumber,
+  getWhatsAppOpenChoice,
+  setWhatsAppOpenChoice,
+} from "./whatsAppApi";
 import "./WhatsApp.css";
 
 const APP_WAIT_MS = 2000;
 
-/** Give leadId for a saved lead, or countryCode + mobileNo for a number on screen. name is shown in the title. */
-export default function WhatsAppDialog({ leadId, countryCode, mobileNo, name, token, onClose }) {
+/** Give leadId for a saved lead, or countryCode + mobileNo for a number on screen. name is shown in the title.
+ *  autoOpen ("app" | "web"): the remembered choice; open the chat that way as soon as the links are ready.
+ *  webTab: for "web", the tab the button opened inside the click. onChoiceChange(choice) after remembering. */
+export default function WhatsAppDialog({ leadId, countryCode, mobileNo, name, token, onClose, autoOpen = null, webTab = null, onChoiceChange }) {
   const [links, setLinks] = useState(null);
   const [error, setError] = useState("");
   const [appState, setAppState] = useState("idle"); // idle | trying | opened | notOpened
+  const [remember, setRemember] = useState(true); // remember the choice on this computer
+  const [savedChoice, setSavedChoice] = useState(getWhatsAppOpenChoice);
+  const [autoFailed, setAutoFailed] = useState(""); // why the remembered choice could not be used
   const closeRef = useRef(null);
   const cleanupRef = useRef(null);
+  const autoStartedRef = useRef(false);
+
+  const saveChoice = (choice) => {
+    setWhatsAppOpenChoice(choice);
+    setSavedChoice(choice);
+    onChoiceChange?.(choice);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,7 +62,8 @@ export default function WhatsAppDialog({ leadId, countryCode, mobileNo, name, to
     };
   }, [onClose]);
 
-  const openApp = () => {
+  const openApp = (fromRemembered = false) => {
+    if (!fromRemembered && remember) saveChoice("app");
     cleanupRef.current?.();
     setAppState("trying");
     let left = false;
@@ -56,6 +74,12 @@ export default function WhatsAppDialog({ leadId, countryCode, mobileNo, name, to
     const timer = window.setTimeout(() => {
       cleanupRef.current?.();
       setAppState(left ? "opened" : "notOpened");
+      if (!left) {
+        // The app did not open on this computer: do not keep it as the remembered choice
+        if (getWhatsAppOpenChoice() === "app") saveChoice(null);
+      } else if (fromRemembered) {
+        onClose(); // opened the remembered way: nothing more to show
+      }
     }, APP_WAIT_MS);
     cleanupRef.current = () => {
       window.clearTimeout(timer);
@@ -65,6 +89,35 @@ export default function WhatsAppDialog({ leadId, countryCode, mobileNo, name, to
     };
     window.location.href = links.appLink;
   };
+
+  const openWeb = () => {
+    if (remember) saveChoice("web");
+  };
+
+  // Remembered choice: open the chat as soon as the links are ready, without asking again
+  useEffect(() => {
+    if (!autoOpen || !links || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    if (!links.usable) {
+      webTab?.close?.();
+      return;
+    }
+    if (autoOpen === "web") {
+      if (webTab && !webTab.closed) {
+        webTab.location.href = links.webLink;
+        onClose();
+      } else {
+        setAutoFailed("Your browser blocked the WhatsApp Web tab. Allow pop-ups for the CRM, or open it below.");
+      }
+    } else if (autoOpen === "app") {
+      openApp(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen, links]);
+
+  useEffect(() => {
+    if (error && autoOpen === "web") webTab?.close?.();
+  }, [error, autoOpen, webTab]);
 
   const shownName = name || links?.name || "";
   const number = links?.displayNumber || [countryCode, mobileNo].filter(Boolean).join(" ");
@@ -88,8 +141,19 @@ export default function WhatsAppDialog({ leadId, countryCode, mobileNo, name, to
 
         {links?.usable ? (
           <div className="wa-body">
+            {autoFailed ? <p className="wa-note is-warn" role="alert">{autoFailed}</p> : null}
+            <label className="wa-remember">
+              <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+              Remember my choice on this computer (next time the button opens it directly)
+            </label>
+            {savedChoice ? (
+              <p className="wa-note">
+                Remembered: <strong>{savedChoice === "app" ? "WhatsApp app" : "WhatsApp Web"}</strong>.{" "}
+                <button type="button" className="wa-link" onClick={() => saveChoice(null)}>Forget it</button>
+              </p>
+            ) : null}
             <div className="wa-option">
-              <button type="button" className="wa-button is-primary" onClick={openApp} disabled={appState === "trying"}>
+              <button type="button" className="wa-button is-primary" onClick={() => openApp(false)} disabled={appState === "trying"}>
                 <Monitor size={15} aria-hidden="true" /> {appState === "trying" ? "Opening WhatsApp…" : "Open WhatsApp app"}
               </button>
               <p className="wa-sub">WhatsApp installed on this computer or phone. Your browser may ask "Open WhatsApp?": choose Open.</p>
@@ -106,12 +170,13 @@ export default function WhatsAppDialog({ leadId, countryCode, mobileNo, name, to
 
             <div className="wa-option">
               {/* A named tab: the next chat opens in the same WhatsApp Web tab, so WhatsApp never asks "Use here" */}
-              <a className="wa-button" href={links.webLink} target={links.webTabName} rel="noreferrer">
+              <a className="wa-button" href={links.webLink} target={links.webTabName} rel="noreferrer" onClick={openWeb}>
                 <Globe size={15} aria-hidden="true" /> Open WhatsApp Web
               </a>
               <p className="wa-sub">
-                Opens in its own browser tab, no install needed. The next chat opens in that same tab.
-                Close any other WhatsApp Web tab first, or WhatsApp asks you to choose "Use here".
+                Opens in a browser tab, no install needed. WhatsApp Web does not let the CRM reuse its tab,
+                so each chat opens a new tab: close the old one, or choose "Use here" when WhatsApp asks.
+                The WhatsApp app keeps every chat in one window.
               </p>
               <div className="wa-login">
                 <strong>Not logged in? WhatsApp Web shows a QR code.</strong>

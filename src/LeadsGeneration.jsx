@@ -30,7 +30,7 @@ import { Navigate } from 'react-router-dom';
 import { constant, set } from 'lodash';
 import { da, id } from 'intl-tel-input/i18n';
 import HistoryCollapse from './HIstoryHover';
-import { User } from 'lucide-react';
+import { User, Lock } from 'lucide-react';
 import { ViewField, ViewSelect, DateViewField } from './ConstantComponent/ViewComponents';
 import { useLocation } from 'react-router-dom';
 import { useRef } from 'react';
@@ -422,17 +422,35 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
 
   };
 
-  const onMobileChangeFocus = async (value) => {
+  // Release V8 · Duplicate lead check: `phone` lets a caller check a number/code that is not in
+  // leadObj yet (country code just picked). Returns "duplicate", "clear", "error" or "skipped".
+  // Release V8: the code + number of the last finished check, so leaving the mobile box again
+  // (e.g. to open the country-code list after "Use a different mobile number") does not re-check
+  // the same number with the old code and bring the dialog back.
+  const lastMobileCheckRef = useRef({ key: "", result: "" });
+  // Release V8: set when the user leaves the number for the country-code box (check waits for the code)
+  const deferredMobileCheckRef = useRef(false);
+
+  const onMobileChangeFocus = async (value, phone = null, { skipIfUnchanged = false } = {}) => {
     if (isUpdateMode && value != null)
-      return; // if in update mode then return
+      return "skipped"; // if in update mode then return
+
+    const mobileToCheck = (phone?.mobileNo ?? leadObj.mobileNo ?? "").trim();
+    const codeToCheck = (phone?.mobileCountryCode ?? leadObj.mobileCountryCode ?? '').trim() || '+91';
+    const checkKey = `${codeToCheck}|${mobileToCheck}`;
+    // Skip only a number already found free. A number found to exist is checked (and the dialog shown)
+    // again every time, e.g. after "Use a different mobile number" when the number was not changed.
+    if (skipIfUnchanged && lastMobileCheckRef.current.key === checkKey && lastMobileCheckRef.current.result === "clear") {
+      return "clear";
+    }
 
     setISLeadsForPhoneVisible(false);
 
-    const str = validMobileNoLive(leadObj.mobileNo, "Mobile No");
-    if (str) return; // if invalid mobile no then return
-    else if (!sessionUser?.token) return; // if no token then return
-    else if (!sessionUser?.user?.userId) return; // if no user id then return
-    else if (!leadObj?.mobileNo) return; // if no mobile no then return
+    const str = validMobileNoLive(mobileToCheck, "Mobile No");
+    if (str) return "skipped"; // if invalid mobile no then return
+    else if (!sessionUser?.token) return "skipped"; // if no token then return
+    else if (!sessionUser?.user?.userId) return "skipped"; // if no user id then return
+    else if (!mobileToCheck) return "skipped"; // if no mobile no then return
     else {
       setIsScreenLocked(true);
 
@@ -444,8 +462,8 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
           },
           params: {
             assigneeUserID: sessionUser.user.userId,
-            mobile: leadObj.mobileNo,
-            mobileCountryCode: leadObj.mobileCountryCode
+            mobile: mobileToCheck,
+            mobileCountryCode: codeToCheck
           }
         });
 
@@ -461,8 +479,12 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
           console.log("Duplicate mobile number found. Leads:", res.data);
           setISLeadsForPhoneVisible(true);
           setLeadsForPhoneNumber(res.data);
+          lastMobileCheckRef.current = { key: checkKey, result: "duplicate" };
+          return "duplicate";
         } else {
           setISLeadsForPhoneVisible(false);
+          lastMobileCheckRef.current = { key: checkKey, result: "clear" };
+          return "clear";
         }
       } catch (error) {
         console.error("Error checking duplicate mobile number:", error);
@@ -470,6 +492,7 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
           "Something went wrong while checking the mobile number. Please try again.",
           MESSAGE_TYPES.ERROR
         );
+        return "error";
       } finally {
         setIsScreenLocked(false);
       }
@@ -478,6 +501,14 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
 
   const handleMobileBlur = async (e) => {
     const mobileNo = e.target.value;
+
+    // Release V8: going from the number to the country-code box means the code is about to change:
+    // do not check with the old code now. Picking a code checks the number with it; closing the
+    // list without picking checks it with the current code (see the isCodeOpen effect).
+    if (!isUpdateMode && codeDropdownRef.current && e.relatedTarget && codeDropdownRef.current.contains(e.relatedTarget)) {
+      deferredMobileCheckRef.current = true;
+      return;
+    }
 
     // keep whatever validation you already had before the API call
     if (!mobileNo || mobileNo.length !== 10) {
@@ -488,7 +519,8 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
     document.body.style.cursor = 'wait';
 
     try {
-      await onMobileChangeFocus(e); // your existing existing-customer check
+      // Release V8: skip when this code + number was already checked (only a change re-checks here)
+      await onMobileChangeFocus(e, null, { skipIfUnchanged: true });
     } catch (error) {
       console.error('Failed to check existing customer:', error);
       // surface this to the user however you already do errors —
@@ -503,6 +535,36 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
     debugger;
     const mainLead = leadsForPhoneNumber[0]?.mainLead; // DashboardRowDto
 
+    // Release V8 · Duplicate lead check: if the user already chose a category and filled the form
+    // (the number was found again at save time), keep everything filled and only switch the customer
+    if (mainLead && selectedLeadName) {
+      setLeadObj(prev => ({
+        ...prev,
+        leadID: mainLead.leadID || 0,
+        title: mainLead.title || prev.title || '',
+        fName: mainLead.fName || '',
+        mName: mainLead.mName || '',
+        lName: mainLead.lName || '',
+        gender: mainLead.gender || prev.gender || '',
+        birthDate: mainLead.birthDate || prev.birthDate || null,
+        mobileNo: mainLead.mobileNo || prev.mobileNo || '',
+        mobileCountryCode: (mainLead.mobileCountryCode || '').trim() || '+91',
+        emailId: mainLead.emailId || prev.emailId || '',
+        city: mainLead.city || prev.city || '',
+        area: mainLead.area || prev.area || '',
+        customerType: prev.customerType || mainLead.customerType || null,
+        enquiryMode: prev.enquiryMode || mainLead.enquiryMode || null,
+        enquirySource: prev.enquirySource || mainLead.enquirySource || null,
+      }));
+      setIsUpdateMode(false);
+      setISLeadsForPhoneVisible(false);
+      showMessage(
+        `Customer switched to ${[mainLead.fName, mainLead.lName].filter(Boolean).join(' ') || 'the existing customer'}. Your ${selectedLeadName} details are kept.`,
+        MESSAGE_TYPES.INFO
+      );
+      return;
+    }
+
     const freshLead = getEmptyLeadObj(); // brand-new lead, no leadID carried over
     debugger;
     if (mainLead) {
@@ -515,7 +577,7 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
       freshLead.gender = mainLead.gender || '';
       freshLead.birthDate = mainLead.birthDate || null;
       freshLead.mobileNo = mainLead.mobileNo || leadObj.mobileNo || '';
-      freshLead.mobileCountryCode = mainLead.mobileCountryCode;
+      freshLead.mobileCountryCode = (mainLead.mobileCountryCode || '').trim() || '+91'; // Release V8: legacy blank = India
       freshLead.emailId = mainLead.emailId || '';
       freshLead.city = mainLead.city || '';
       freshLead.area = mainLead.area || '';
@@ -535,6 +597,47 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
     setHolidayLeadObj(getEmptyHolidayLeadObj());
 
     setISLeadsForPhoneVisible(false);
+  };
+
+  // Release V8: undo "Add new lead for …": clear the customer's own details and number so another
+  // person is never saved under that customer's name; the enquiry already typed (category, travel
+  // details, follow-up, enquiry mode / source) stays.
+  const handleNotThisCustomer = () => {
+    const empty = getEmptyLeadObj();
+    setLeadObj(prev => ({
+      ...prev,
+      leadID: 0,
+      title: empty.title,
+      fName: empty.fName,
+      mName: empty.mName,
+      lName: empty.lName,
+      gender: empty.gender,
+      birthDate: empty.birthDate,
+      mobileNo: '',
+      emailId: empty.emailId,
+      city: empty.city,
+      area: empty.area,
+      customerType: empty.customerType,
+    }));
+    lastMobileCheckRef.current = { key: "", result: "" };
+    setISLeadsForPhoneVisible(false);
+    setTimeout(() => {
+      const mobileInput = document.querySelector('input[name="mobileNo"]');
+      if (mobileInput) mobileInput.focus();
+    }, 0);
+  };
+
+  // Release V8 · Duplicate lead check: close the panel and let the user type another number;
+  // everything already filled stays, and the number is checked again when they leave the box / save
+  const handleChangeMobileNumber = () => {
+    lastMobileCheckRef.current = { key: "", result: "" }; // leaving the box checks the number again
+    setISLeadsForPhoneVisible(false);
+    // Release V8: clear the number, so the user has to type the other number (and it is checked)
+    setLeadObj(prev => ({ ...prev, leadID: 0, mobileNo: '' }));
+    setTimeout(() => {
+      const mobileInput = document.querySelector('input[name="mobileNo"]');
+      if (mobileInput) mobileInput.focus();
+    }, 0);
   };
 
   // const fetchEnquiryDetails = async () => {
@@ -712,7 +815,13 @@ const fetchLeadCategoriesByUserId = async (headers) => {
       // setFormHeader("Update Lead Form");
     } else {
       //***************************************    New Lead Generation    **********************************************///
-      setLeadObj(getEmptyLeadObj());
+      // Release V8 · Duplicate lead check: start with +91 (or the code already picked), never blank;
+      // the country list can arrive after the user has typed the number and left the box
+      setLeadObj(prev => ({
+        ...getEmptyLeadObj(),
+        mobileCountryCode: prev?.mobileCountryCode || '+91',
+        mobileCountryId: prev?.mobileCountryId,
+      }));
       setLeadObj(prev => ({ ...prev, category: null })); // reset category data
       setIsUpdateMode(false);
       // setSubmitBtnTxt("Generate Lead");
@@ -821,6 +930,17 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   //   }
   // }, [leadObj.mobileCountryCode]);
 
+  // Release V8: the code list closed without a new code being picked after the user left the
+  // number for it: check the number now with the current code (skipped if already checked).
+  useEffect(() => {
+    if (isCodeOpen || !deferredMobileCheckRef.current) return;
+    deferredMobileCheckRef.current = false;
+    if (leadObj.mobileNo && !validMobileNoLive(leadObj.mobileNo, "Mobile No")) {
+      onMobileChangeFocus(true, null, { skipIfUnchanged: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCodeOpen]);
+
   // dropdown will close after clicking to outside
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -845,6 +965,47 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   //   [mobileCountryCode, leadObj.mobileCountryId, selectedCountryCode]
   // );
   const selectedCountryCode = leadObj.mobileCountryCode || '';
+
+  // Release V8 (2026-12-23): "Lead created by" and "Current owner" at the top of the form, from the open
+  // enquiry's own table (Holiday / Visa / Air Ticket / Car: CreatedBy_UserID and Assignee_UserID).
+  // A new enquiry (not saved yet) shows the logged-in user for both.
+  const openEnquiry = (() => {
+    switch ((selectedLeadName || '').toLowerCase()) {
+      case 'visa': return visadObj;
+      case 'air ticketing': return airTicketingdObj;
+      case 'car rentals': return carLeaddObj;
+      case 'holiday': return holidayLeadObj;
+      default: return null;
+    }
+  })();
+  const myUserId = sessionUser?.user?.userId || '';
+  const isSavedEnquiry = Number(openEnquiry?.id) > 0;
+  const enquiryCreatorId = (isSavedEnquiry ? openEnquiry?.createdBy_UserID : myUserId) || '';
+  const enquiryOwnerId = (isSavedEnquiry ? (openEnquiry?.assigneeTo_UserID || openEnquiry?.assignee_UserID) : myUserId) || '';
+  const [userNames, setUserNames] = useState({}); // login ID -> "First Last"
+  const requestedNamesRef = useRef(new Set()); // IDs already asked for (not cancelled when the form reloads)
+  useEffect(() => {
+    const missing = [...new Set([enquiryCreatorId, enquiryOwnerId])]
+      .filter(id => id && !userNames[id] && !requestedNamesRef.current.has(id));
+    if (!missing.length || !sessionUser?.token) return;
+    missing.forEach(id => requestedNamesRef.current.add(id));
+    axios.get(`${config.apiUrl}/Users/GetUserDisplayNames`, {
+      headers: { Authorization: `Bearer ${sessionUser.token}` },
+      params: { userIds: missing.join(','), t: Date.now() }, // never a cached copy (an old one held a web page)
+    })
+      .then(res => {
+        const found = {};
+        (Array.isArray(res.data) ? res.data : []).forEach(u => { if (u?.userId) found[u.userId] = u.name || u.userId; });
+        setUserNames(prev => ({ ...prev, ...found }));
+      })
+      .catch(() => missing.forEach(id => requestedNamesRef.current.delete(id))); // try again next time; the ID is shown meanwhile
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enquiryCreatorId, enquiryOwnerId, sessionUser?.token]);
+  const nameOfUser = (id) => (id ? userNames[id] || id : 'Not recorded');
+  // Release V8: an existing customer is on the form ("Add new lead for …"): their number is locked;
+  // it changes only in Phone Book, or "Not this customer" clears the customer and frees the number.
+  const isExistingCustomerPicked = !isUpdateMode && Number(leadObj.leadID) > 0;
+  const isNumberLocked = isUpdateMode || isExistingCustomerPicked;
   // Release V8 · WhatsApp: the name shown in the WhatsApp window
   const leadDisplayName = [leadObj.title, leadObj.fName, leadObj.mName, leadObj.lName].map((part) => String(part ?? '').trim()).filter(Boolean).join(' ');
   // responsible  to display contry name from country code 
@@ -868,13 +1029,24 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   // Country select
   const handleCountryCodeSelect = (country) => {
     debugger;
+    deferredMobileCheckRef.current = false; // the check below uses the picked code
+    const newCode = country.mobileCode.trim();
+    const codeChanged = newCode !== (leadObj.mobileCountryCode || '');
     setLeadObj(prev => ({
       ...prev,
       mobileCountryId: country.id,
-      mobileCountryCode: country.mobileCode.trim(),
+      mobileCountryCode: newCode,
+      // Release V8 · Duplicate lead check: a different number is a different customer
+      leadID: codeChanged && !isUpdateMode ? 0 : prev.leadID,
     }));
     setIsCodeOpen(false);
     setCodeSearch('');
+    setErrors(prev => ({ ...prev, mobileCountryCode: '' })); // Release V8: a code was picked
+
+    // Release V8 · Duplicate lead check: the number was checked with the old code, so check it again
+    if (codeChanged && !isUpdateMode && leadObj.mobileNo) {
+      onMobileChangeFocus(true, { mobileNo: leadObj.mobileNo, mobileCountryCode: newCode });
+    }
   };
 
   useEffect(() => {
@@ -1092,7 +1264,13 @@ const fetchLeadCategoriesByUserId = async (headers) => {
     debugger;
 
     const { name, value } = e.target;
-    setLeadObj(prev => ({ ...prev, [name]: value }));
+    // Release V8 · Duplicate lead check: if the number changes after "Continue with New Lead",
+    // the matched customer's leadID must not stay on the form (it would overwrite that customer)
+    if (name === "mobileNo" && !isUpdateMode) {
+      setLeadObj(prev => ({ ...prev, mobileNo: value, leadID: value === prev.mobileNo ? prev.leadID : 0 }));
+    } else {
+      setLeadObj(prev => ({ ...prev, [name]: value }));
+    }
     // setLeadObj((prev) => ({
     //   ...prev,
     //   [name]:
@@ -1338,7 +1516,30 @@ const fetchLeadCategoriesByUserId = async (headers) => {
     }
   };
 
+  // Release V8 · Duplicate lead check (2026-12-22): one save at a time (a double click created two
+  // leads), and a brand-new customer is checked against existing leads right before saving.
+  const saveInProgressRef = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+
   const handleSubmit = async (e) => {
+    e?.preventDefault?.();
+    if (saveInProgressRef.current) return;
+    saveInProgressRef.current = true;
+    setIsSaving(true);
+    try {
+      if (!isUpdateMode && !leadObj.leadID && leadObj.mobileNo) {
+        const status = await onMobileChangeFocus(true);
+        if (status === "duplicate") return; // existing leads are now shown: continue with one of them
+        if (status === "error") return;     // could not check: do not risk a duplicate
+      }
+      await submitLead(e);
+    } finally {
+      saveInProgressRef.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  const submitLead = async (e) => {
 
     debugger;
 
@@ -1366,6 +1567,13 @@ const fetchLeadCategoriesByUserId = async (headers) => {
     const fNameError = validateBeforeSubmit(leadObj.fName, "First Name");
     const lNameError = validateBeforeSubmit(leadObj.lName, "Last Name");
     const mobileNoError = validateBeforeSubmit(leadObj.mobileNo, "Mobile Number");
+    // Release V8: the country code is required and must be one of the country master's codes
+    const pickedCode = (leadObj.mobileCountryCode || '').trim();
+    const mobileCountryCodeError = !pickedCode
+      ? "Country Code is required"
+      : (mobileCountryCode.length > 0 && !mobileCountryCode.some(c => c.mobileCode?.trim() === pickedCode))
+        ? "Choose a Country Code from the list"
+        : "";
     // const emailIdError = validateBeforeSubmit(leadObj.emailId, "Email Address");           .........comment because email not cumpulsory while generating new lead 
     const titleError = validateBeforeSubmit(leadObj.title, "Title");
     const genderError = validateBeforeSubmit(leadObj.gender, "Gender");
@@ -1375,6 +1583,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
     if (fNameError) errs.fName = fNameError;
     if (lNameError) errs.lName = lNameError;
     if (mobileNoError) errs.mobileNo = mobileNoError;
+    if (mobileCountryCodeError) errs.mobileCountryCode = mobileCountryCodeError;
     // if (emailIdError) errs.emailId = emailIdError;      .........comment because email not cumpulsory while generating new lead 
     if (titleError) errs.title = titleError;
     if (genderError) errs.gender = genderError;
@@ -1493,7 +1702,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
 
         deepLeadCopy.category.status = deepLeadCopy.leadStatus; // Update the category with the response data
-        alert("Lead updated successfully!");
+        showMessage("Lead updated successfully.", MESSAGE_TYPES.INFO);
         //onSaveSuccess(response.data.result);
         //         if (typeof onSaveSuccess === "function") {
         //     onSaveSuccess(response.data.result);
@@ -1523,6 +1732,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
         // deep copies
         const deepCopy = cloneDeep(leadObj);
+        // Release V8 · Duplicate lead check: never save a blank country code
+        deepCopy.mobileCountryCode = (deepCopy.mobileCountryCode || '').trim() || '+91';
 
 
 
@@ -1584,15 +1795,24 @@ const fetchLeadCategoriesByUserId = async (headers) => {
         }).then((response) => {
           console.log("Lead created successfully:", response.data);
            setIsDashboardLoading(false);
-          alert("Lead saved successfully!");
-        }).catch((error) => {
+          showMessage("Lead saved successfully.", MESSAGE_TYPES.INFO);
+          navigate(afterSaveRoute); // Navigate after operation (Call Outreach: back to My calls)
+        }).catch(async (error) => {
           console.error("Error saving lead:", error);
-          alert(error?.response?.data?.message || "Error while saving lead.");
+          setIsDashboardLoading(false);
+          if (error?.response?.status === 409) {
+            // Release V8 · Duplicate lead check: the server found this number; show its leads and
+            // stay on the form so the user can continue with the existing customer
+            showMessage(error.response.data?.message || "This mobile number already exists.", MESSAGE_TYPES.WARNING);
+            await onMobileChangeFocus(null);
+            return;
+          }
+          showMessage(error?.response?.data?.message || "Error while saving lead.", MESSAGE_TYPES.ERROR);
+          navigate(afterSaveRoute); // as before: leave the form after other errors
         }).finally(() => {
 
           setIsDashboardLoading(false);
           // Any cleanup or final actions
-          navigate(afterSaveRoute); // Navigate after operation (Call Outreach: back to My calls)
         });
 
 
@@ -1601,7 +1821,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
         setIsDashboardLoading(false);
       debugger;
       console.error("Error saving lead:", error);
-      alert(error?.response?.data?.message || "Error while saving lead.");
+      showMessage(error?.response?.data?.message || "Error while saving lead.", MESSAGE_TYPES.ERROR);
     }
   };
   return (
@@ -1611,7 +1831,18 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
      <LoadingOverlay visible={isDashboardLoading}/>
 
-      <h2 className='text-2xl font-bold mb-6 text-center text-blue-600'>{formHeader}</h2>
+      <h2 className='text-2xl font-bold mb-2 text-center text-blue-600'>{formHeader}</h2>
+
+      {/* Release V8: who created this enquiry and who owns it now (from the enquiry's own table),
+          on the right, one below the other */}
+      <div className='flex justify-end mb-4'>
+        <dl className='grid grid-cols-[auto_auto] gap-x-2 gap-y-1 text-sm'>
+          <dt className='text-gray-500 text-right'>Lead created by</dt>
+          <dd className='font-semibold text-gray-800'>{nameOfUser(enquiryCreatorId)}</dd>
+          <dt className='text-gray-500 text-right'>Current owner</dt>
+          <dd className='font-semibold text-blue-700'>{nameOfUser(enquiryOwnerId)}</dd>
+        </dl>
+      </div>
 
       {/* Customer Details */}
       {/* <fieldset disabled={readOnly}> */}
@@ -1767,10 +1998,11 @@ const fetchLeadCategoriesByUserId = async (headers) => {
                     placeholder='Code'
                     autoComplete='off'
                     value={isCodeOpen ? codeSearch : selectedCountryCode}
-                    onFocus={() => setIsCodeOpen(true)}
+                    onFocus={() => { if (!isNumberLocked) setIsCodeOpen(true); }}
                     onChange={(e) => { setCodeSearch(e.target.value); setIsCodeOpen(true); }}
-                    disabled={isCheckingMobile}
-                    className='border-highlight w-20'
+                    disabled={isCheckingMobile || isNumberLocked}
+                    title={isNumberLocked ? 'To change this number, go to Phone Book.' : undefined}
+                    className={`border-highlight w-20${isNumberLocked ? " bg-gray-100 text-gray-500 cursor-not-allowed" : ""}${errors.mobileCountryCode ? " border-red-500" : ""}`}
                   />
 
 
@@ -1811,15 +2043,40 @@ const fetchLeadCategoriesByUserId = async (headers) => {
                   onChange={handleChange}
                   value={leadObj.mobileNo || ''}
                   maxLength={10}
-                  disabled={isCheckingMobile}
-                  className={`border-highlight flex-1 min-w-0 ${errors.mobileNo ? "border-red-500" : ""} ${isCheckingMobile ? "cursor-wait opacity-70" : ""}`}
+                  disabled={isCheckingMobile || isNumberLocked}
+                  title={isNumberLocked ? 'To change this number, go to Phone Book.' : undefined}
+                  className={`border-highlight flex-1 min-w-0${isNumberLocked ? " bg-gray-100 text-gray-500 cursor-not-allowed" : ""} ${errors.mobileNo ? "border-red-500" : ""} ${isCheckingMobile ? "cursor-wait opacity-70" : ""}`}
                 />
+
+                {/* Release V8: locked number (editing a lead, or an existing customer picked) */}
+                {isNumberLocked && (
+                  <Lock size={15} className="shrink-0 text-gray-500" aria-label="Number locked" title="To change this number, go to Phone Book." />
+                )}
 
                 {/* Release V8 · WhatsApp: always shown; greyed out until a number is typed */}
                 <WhatsAppButton countryCode={selectedCountryCode} mobileNo={leadObj.mobileNo} name={leadDisplayName} token={sessionUser?.token} withLabel alwaysShow />
               </div>
             )}
+            {errors.mobileCountryCode && !isViewMode && <p className="text-red-500 text-sm">{errors.mobileCountryCode}</p>}
             {errors.mobileNo && !isViewMode && <p className="text-red-500 text-sm">{errors.mobileNo}</p>}
+            {/* Release V8 · Phone Book access: an existing customer's number is changed only in Phone Book */}
+            {/* Release V8: the number is locked when editing a lead or after "Add new lead for …" */}
+            {isNumberLocked && !isViewMode && (
+              <p className="flex flex-wrap items-center gap-1 text-xs text-gray-500 mt-1">
+                <Lock size={12} aria-hidden="true" />
+                To change this number, go to Phone Book.
+                {isExistingCustomerPicked && (
+                <button
+                  type="button"
+                  onClick={handleNotThisCustomer}
+                  className="font-semibold text-blue-700 hover:underline"
+                  title="Clear this customer and type another person's number (your enquiry details stay)"
+                >
+                  Not this customer
+                </button>
+                )}
+              </p>
+            )}
           </div>
 
           <div className='flex flex-col flex-1'>
@@ -1973,7 +2230,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
       </div>
       {/* </fieldset> */}
       {/* Render Table for exisitng leads with the matching phone no. */}
-      {isLeadsForPhoneVisible && (
+      {/* Opened from a reminder (existing lead): the inline list, as before */}
+      {isLeadsForPhoneVisible && isUpdateMode && (
         <div>
           <div>
             <LeadsTableForExistingPhone
@@ -1991,8 +2249,76 @@ const fetchLeadCategoriesByUserId = async (headers) => {
           )}
         </div>
       )}
+      {/* Release V8 · Duplicate lead check: new lead → a dialog over the form; the form behind it is kept */}
+      {isLeadsForPhoneVisible && !isUpdateMode && (() => {
+        const owner = leadsForPhoneNumber[0]?.mainLead;
+        const ownerName = owner
+          ? [owner.title, owner.fName, owner.lName].map(p => String(p ?? '').trim()).filter(Boolean).join(' ')
+          : '';
+        const ownerLabel = ownerName || 'this customer';
+        const ownerPhone = [(owner?.mobileCountryCode || '').trim() || '+91', owner?.mobileNo || leadObj.mobileNo]
+          .filter(Boolean).join(' ');
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="duplicate-mobile-title"
+            onKeyDown={(e) => { if (e.key === 'Escape') handleChangeMobileNumber(); }}
+          >
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col">
+              <div className="flex items-start justify-between gap-3 px-4 sm:px-6 pt-4 pb-3 border-b">
+                <div className="min-w-0">
+                  <h3 id="duplicate-mobile-title" className="text-lg font-semibold text-gray-800">
+                    Mobile number already exists
+                  </h3>
+                  <p className="text-sm text-gray-600 mt-1">
+                    <span className="font-medium text-gray-800">{ownerPhone}</span> belongs to{' '}
+                    <span className="font-medium text-gray-800">{ownerLabel}</span>.
+                    {' '}A mobile number can have only one customer.
+                    {selectedLeadName ? ` Your ${selectedLeadName} details are kept.` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleChangeMobileNumber}
+                  aria-label="Close and change the mobile number"
+                  className="shrink-0 text-gray-500 hover:text-gray-800 text-2xl leading-none px-2"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="overflow-y-auto px-2 sm:px-4 py-3">
+                <LeadsTableForExistingPhone followLeads={leadsForPhoneNumber} />
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:justify-end gap-2 sm:gap-3 px-4 sm:px-6 py-3 border-t bg-gray-50 rounded-b-xl">
+                <button
+                  type="button"
+                  onClick={handleChangeMobileNumber}
+                  className="bg-white hover:bg-gray-100 text-blue-700 border border-blue-600 font-semibold py-2 px-4 rounded-lg transition"
+                >
+                  Use a different mobile number
+                </button>
+                {isGenerateNewLeadAllowed && (
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={handleContinueWithNewLead}
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition"
+                  >
+                    Add new lead for {ownerLabel}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {/* Lead Details */}
-      {!isLeadsForPhoneVisible && (
+      {/* Release V8 · Duplicate lead check: for a new lead the form stays behind the dialog, so nothing is lost */}
+      {(!isLeadsForPhoneVisible || !isUpdateMode) && (
         <div>
 
           <h3 className='text-lg font-semibold text-gray-800 mb-4 border-b pb-2'>Leads Details</h3>
@@ -2104,8 +2430,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
                   {/* Generate / Update Lead Button */}
                   <button
                     onClick={handleSubmit}
-                    disabled={!selectedLeadName}
-                    className={`font-semibold py-2 px-4 rounded-lg transition ${!selectedLeadName
+                    disabled={!selectedLeadName || isSaving || (!isUpdateMode && isLeadsForPhoneVisible)}
+                    className={`font-semibold py-2 px-4 rounded-lg transition ${!selectedLeadName || isSaving || (!isUpdateMode && isLeadsForPhoneVisible)
                       ? "bg-gray-200 cursor-not-allowed"
                       : "bg-blue-600 hover:bg-blue-700 text-white"
                       }`}

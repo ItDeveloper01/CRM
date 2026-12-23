@@ -1,33 +1,65 @@
 // V8 2026-12-17: Phone Book helpers for Release V8 (address list in the API, VIP / VVIP filter).
 // Kept out of PhoneBookRevamp.jsx so they can be tested on their own.
 
-// V8 2026-12-17: every address of the contact, as the API's SaveLeadAddressDto list.
-// Ids made on the screen ("address_...") are new addresses (id null); ids from the API are numbers.
-export const buildAddressesPayload = (contact) =>
-  (contact.addresses || [])
-    .filter((address) =>
-      ["plotNo", "lane", "landmark", "area", "city", "state", "pinCode"].some(
-        (field) => String(address?.[field] || "").trim(),
-      ))
-    .map((address) => ({
-      id: /^\d+$/.test(String(address.id ?? "")) ? Number(address.id) : null,
-      addressType: String(address.addressType || "").trim() || "Home",
-      plotNo: address.plotNo?.trim() || null,
-      lane: address.lane?.trim() || null,
-      landmark: address.landmark?.trim() || null,
-      area: address.area?.trim() || null,
-      city: address.city?.trim() || null,
-      state: address.state?.trim() || null,
-      pinCode: address.pinCode?.trim() || null,
-      country: address.country?.trim() || "India",
-      isPrimary: !!address.isPrimary,
-    }));
+// ---------- Addresses (dbo.LeadAddress, types from CRMMaster.AddressTypeMaster) ----------
+// On the screen an address has addressTypeId, addressName (only for type Other) and addressType, the
+// label on its card ("Home", "Farm house"). Addresses kept in the browser before Release V8 have only
+// the label; resolveAddressType finds their type.
+const OTHER_TYPE_CODE = "OTHER";
+const ADDRESS_DETAIL_FIELDS = ["plotNo", "lane", "landmark", "state", "pinCode"];
+const ADDRESS_CONTENT_FIELDS = [...ADDRESS_DETAIL_FIELDS, "area", "city"];
+const text = (value) => String(value ?? "").trim();
+const sameText = (a, b) => text(a).toLowerCase() === text(b).toLowerCase();
+const hasAny = (address, fields) => fields.some((field) => text(address?.[field]));
+const isSavedId = (id) => /^\d+$/.test(String(id ?? ""));
 
-// // V8 2026-12-17: addresses as the API returns them (LeadAddressDto) -> the screen's address cards
+export const addressHasContent = (address) => hasAny(address, ADDRESS_CONTENT_FIELDS);
+export const isOtherAddressType = (type) => type?.code === OTHER_TYPE_CODE;
+
+// -> { type, addressTypeId, addressName }; a label that is not in the master becomes Other + that name
+export const resolveAddressType = (address, addressTypes = []) => {
+  if (address?.addressTypeId) {
+    const type = addressTypes.find((item) => item.addressTypeId === address.addressTypeId);
+    return { type, addressTypeId: address.addressTypeId, addressName: text(address.addressName) };
+  }
+  const label = text(address?.addressType) || "Home";
+  const other = addressTypes.find(isOtherAddressType);
+  const type = addressTypes.find((item) => sameText(item.name, label)) || other;
+  return {
+    type,
+    addressTypeId: type?.addressTypeId ?? null,
+    addressName: isOtherAddressType(type) ? text(address?.addressName) || label : "",
+  };
+};
+
+// Every address of the contact, as the API's SaveLeadAddressDto array.
+// Ids made on the screen ("address_...") are new addresses (id null); ids from the API are numbers.
+export const buildAddressesPayload = (contact, addressTypes) =>
+  (contact.addresses || []).filter(addressHasContent).map((address) => {
+    const { addressTypeId, addressName } = resolveAddressType(address, addressTypes);
+    return {
+      id: isSavedId(address.id) ? Number(address.id) : null,
+      addressTypeId,
+      addressName: addressName || null,
+      plotNo: text(address.plotNo) || null,
+      lane: text(address.lane) || null,
+      landmark: text(address.landmark) || null,
+      area: text(address.area) || null,
+      city: text(address.city) || null,
+      state: text(address.state) || null,
+      pinCode: text(address.pinCode) || null,
+      country: text(address.country) || "India",
+      isPrimary: !!address.isPrimary,
+    };
+  });
+
+// Addresses as the API returns them (LeadAddressDto array) -> the screen's address cards
 export const mapAddressesFromApi = (addresses) =>
   (addresses || []).map((address) => ({
     id: String(address.id),
-    addressType: address.addressType || "Home",
+    addressTypeId: address.addressTypeId,
+    addressName: address.addressName || "",
+    addressType: address.addressName || address.addressTypeName || "",
     plotNo: address.plotNo || "",
     lane: address.lane || "",
     landmark: address.landmark || "",
@@ -38,6 +70,50 @@ export const mapAddressesFromApi = (addresses) =>
     country: address.country || "India",
     isPrimary: !!address.isPrimary,
   }));
+
+// Addresses typed before Release V8 are only in this browser. They are kept there (browserOnly) and
+// shown with the saved ones until the contact is saved, which stores them in the CRM.
+export const isBrowserAddress = (address) => !isSavedId(address?.id) || !!address?.browserOnly;
+export const mergeBrowserAddresses = (savedAddresses, cachedAddresses) => {
+  const merged = savedAddresses.map((address) => ({ ...address }));
+  (cachedAddresses || [])
+    .filter((address) => isBrowserAddress(address) && addressHasContent(address))
+    .forEach((address, position) => {
+      const primaryIndex = merged.findIndex((item) => item.isPrimary);
+      const primary = merged[primaryIndex];
+      if (address.isPrimary) {
+        // City and Area were saved to the CRM already; only the other details can be missing there
+        if (!hasAny(address, ADDRESS_DETAIL_FIELDS)) return;
+        if (primary && sameText(primary.city, address.city)) {
+          if (hasAny(primary, ADDRESS_DETAIL_FIELDS)) return; // the CRM has newer details
+          merged[primaryIndex] = {
+            ...address,
+            id: primary.id,
+            city: primary.city,
+            area: primary.area || address.area || "",
+            isPrimary: true,
+            browserOnly: true,
+          };
+          return;
+        }
+      }
+      const known = merged.some((item) =>
+        ["addressType", "plotNo", "lane", "area", "city"].every((field) => sameText(item[field], address[field])));
+      if (known) return;
+      merged.push({
+        ...address,
+        id: isSavedId(address.id) ? `address_browser_${address.id}_${position}` : address.id,
+        isPrimary: merged.length === 0,
+        browserOnly: true,
+      });
+    });
+  return merged;
+};
+// Is there anything in these browser addresses that the CRM does not have?
+export const hasUnsavedAddressDetails = (addresses) =>
+  (addresses || []).some((address) =>
+    isBrowserAddress(address) && addressHasContent(address) &&
+    (!address.isPrimary || hasAny(address, ADDRESS_DETAIL_FIELDS)));
 
 // Customer category filter (// V8 2026-12-17): VIP, VVIP or both
 const categoryCode = (name) => String(name || "").replace(/[\s.-]/g, "").toUpperCase();
