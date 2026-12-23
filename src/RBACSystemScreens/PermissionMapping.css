@@ -1,0 +1,266 @@
+/* Release V8 · Permission Mapping screen. Tabs look like the Phone Book details tabs. */
+.permission-mapping {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 0.75rem 1rem 0.5rem;
+  background: #fff;
+  color: #1f2937;
+}
+
+.permission-mapping-header {
+  flex: 0 0 auto;
+}
+
+.permission-mapping-header h1 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.permission-mapping-header p {
+  margin: 0 0 0.6rem;
+  font-size: 0.78rem;
+  color: #6b7280;
+}
+
+/* Phone Book tabs (.phonebook-profile-tabs / .phonebook-profile-tab) */
+.permission-mapping-tabs {
+  display: flex;
+  gap: 0.35rem;
+  overflow-x: auto;
+  padding-top: 0.25rem;
+  border-bottom: 1px solid #dfe6ec;
+  scrollbar-width: thin;
+}
+
+.permission-mapping-tab {
+  flex: 0 0 auto;
+  padding: 0.55rem 0.75rem;
+  color: #2563eb;
+  font: inherit;
+  font-size: 0.84rem;
+  background: #f7f9fa;
+  border: 1px solid #e5ebf0;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  cursor: pointer;
+}
+
+.permission-mapping-tab.is-active {
+  font-weight: 650;
+  background: #eaf2fb;
+  border-color: #cedfed;
+}
+
+.permission-mapping-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 0.75rem;
+}
+
+.permission-mapping-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.permission-mapping-toolbar h2 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.permission-mapping-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pm-button {
+  padding: 0.4rem 0.8rem;
+  font-size: 0.82rem;
+  color: #374151;
+  background: #fff;
+  border: 1px solid #e2e8ed;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.pm-button.is-primary {
+  color: #fff;
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.pm-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Header row and Permission column stay in place; only the rows scroll */
+.permission-mapping-grid-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #e2e8ed;
+  border-radius: 10px;
+}
+
+.permission-mapping-grid {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+}
+
+.permission-mapping-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 2rem;
+  box-sizing: border-box;
+  padding: 0.35rem 0.4rem;
+  color: #526779;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  background: #f6f9fb;
+  border-bottom: 1px solid #e2e8ed;
+}
+
+/* Grouped header: context row, department row, role row (each 2rem, stacked when sticky) */
+.permission-mapping-grid .pm-head-context th {
+  color: #334155;
+  font-weight: 650;
+  background: #eef3f8;
+}
+
+.permission-mapping-grid .pm-head-department th {
+  top: 2rem;
+  background: #f3f6f9;
+}
+
+.permission-mapping-grid .pm-head-role th {
+  top: 4rem;
+}
+
+.permission-mapping-grid .pm-head-role.is-second th {
+  top: 2rem;
+}
+
+/* A thicker line where a context starts, a thin one where a department starts */
+.permission-mapping-grid .pm-context-start {
+  border-left: 2px solid #cbd5e1;
+}
+
+.permission-mapping-grid .pm-department-start {
+  border-left: 1px solid #e2e8ed;
+}
+
+.permission-mapping-grid .pm-permission-col {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 11rem;
+  min-width: 9rem;
+  max-width: 13rem;
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+  background: #fff;
+  border-right: 1px solid #edf1f4;
+}
+
+.permission-mapping-grid thead .pm-permission-col {
+  z-index: 3;
+  background: #f6f9fb;
+}
+
+.permission-mapping-grid tbody tr + tr > * {
+  border-top: 1px solid #edf1f4;
+}
+
+.permission-mapping-grid tbody tr:hover > * {
+  background: #f8fbfe;
+}
+
+.pm-permission-name {
+  display: block;
+  font-weight: 600;
+}
+
+.pm-permission-description {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.25;
+  color: #6b7280;
+}
+
+.permission-mapping-grid td {
+  padding: 0;
+  text-align: center;
+}
+
+.permission-mapping-grid td.is-changed,
+.permission-mapping-grid tbody tr:hover > td.is-changed {
+  background: #fef3c7;
+}
+
+/* Whole cell clickable; 20px box, blue when ticked */
+.pm-tick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.pm-tick input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.pm-tick input:disabled {
+  cursor: default;
+}
+
+.permission-mapping-empty {
+  padding: 2rem 1rem;
+  font-size: 0.85rem;
+  color: #6b7280;
+  text-align: center;
+}
+
+.permission-mapping-note {
+  flex: 0 0 auto;
+  margin: 0.4rem 0 0;
+  font-size: 0.74rem;
+  color: #6b7280;
+}
+
+@media (max-width: 640px) {
+  .permission-mapping {
+    padding: 0.5rem;
+  }
+
+  .permission-mapping-tab {
+    padding: 0.45rem 0.6rem;
+    font-size: 0.76rem;
+  }
+
+  .permission-mapping-grid .pm-permission-col {
+    width: 8rem;
+    min-width: 7rem;
+  }
+}

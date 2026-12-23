@@ -40,3 +40,27 @@ export function getWhatsAppChatLinksForLead(leadId, token, signal) {
 export function looksLikeWhatsAppNumber(mobileNo) {
   return String(mobileNo ?? "").replace(/\D/g, "").replace(/^0+/, "").length >= 6;
 }
+
+// Release V8 · WhatsApp: how this computer opens chats ("app" or "web"), remembered in this browser.
+// Per computer on purpose: the WhatsApp app may be installed on one computer and not on another.
+const OPEN_CHOICE_KEY = "girikand_whatsapp_open_with";
+
+/** "app", "web" or null when the user has not chosen yet. */
+export function getWhatsAppOpenChoice() {
+  try {
+    const value = window.localStorage.getItem(OPEN_CHOICE_KEY);
+    return value === "app" || value === "web" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember "app" or "web"; null forgets the choice (the button shows the options again). */
+export function setWhatsAppOpenChoice(choice) {
+  try {
+    if (choice === "app" || choice === "web") window.localStorage.setItem(OPEN_CHOICE_KEY, choice);
+    else window.localStorage.removeItem(OPEN_CHOICE_KEY);
+  } catch {
+    // storage blocked: the options are simply shown each time
+  }
+}

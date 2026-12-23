@@ -4,12 +4,24 @@ import config from "../config";
 
 const PHONEBOOK_URL = `${config.apiUrl}/PhoneBook`;
 
+// Release V8 · Phone Book access (2026-12-22): Phone Book needs the login token (it shows each
+// user only their customers), so every call sends it unless the caller already set one.
+function loginTokenHeader() {
+  try {
+    const token = JSON.parse(sessionStorage.getItem("loggedInUser") || "null")?.token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function request(path, options = {}, baseUrl = PHONEBOOK_URL) {
   debugger;
   const response = await fetch(`${baseUrl}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...loginTokenHeader(),
       ...options.headers,
     },
   });
@@ -49,7 +61,7 @@ const authenticatedHeaders = (token) => {
 };
 
 export function getPhoneBookContacts(
-  { search, letter, page = 1, pageSize = 100 },
+  { search, letter, owner, filters = {}, page = 1, pageSize = 100 },
   signal,
 ) {
   debugger;
@@ -60,8 +72,47 @@ export function getPhoneBookContacts(
   console.log("Phone book contacts : ", query);
   if (search?.trim()) query.set("search", search.trim());
   if (letter) query.set("letter", letter);
+  if (owner) query.set("owner", owner); // Release V8 · "Show customers of": me | team | all | user id
+  // Release V8 · list filters run on the server, so the list can load page by page
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "" && value !== "All") query.set(key, String(value));
+  });
   // console.log("Request details:", request);
   return request(`?${query}`, { signal });
+}
+
+// Release V8 · creator, first/last enquiry and Open / Confirmed / Postponed / Lost per vertical
+export function getCustomerEnquirySummary(leadId, signal) {
+  return request(`/${leadId}/GetCustomerEnquirySummary`, { signal });
+}
+
+// Release V8 · Enquiries tab: same data as Call Outreach "View travels", with the Phone Book access rule
+export function getCustomerTravelHistory(leadId, signal) {
+  return request(`/${leadId}/GetCustomerTravelHistory`, { signal });
+}
+
+// Release V8 · Enquiries tab "Open": one enquiry of this customer, ready for the lead form
+// categoryId: CRMMaster.LeadCategoryMaster Id (from the enquiry row)
+export function getEnquiryForUpdate(leadId, categoryId, enquiryId, signal) {
+  const query = new URLSearchParams({ categoryId: String(categoryId), enquiryId: String(enquiryId) });
+  return request(`/${leadId}/GetEnquiryForUpdate?${query}`, { signal });
+}
+
+// Release V8 · { cities, countryCodes } for the filter drop-downs, within the customers the user may see
+export function getPhoneBookFilterOptions(owner, signal) {
+  const query = new URLSearchParams();
+  if (owner) query.set("owner", owner);
+  return request(`/GetPhoneBookFilterOptions?${query}`, { signal });
+}
+
+// Release V8 · address types from CRMMaster.AddressTypeMaster: [{ addressTypeId, code, name, displayOrder }]
+export function getPhoneBookAddressTypes(signal) {
+  return request("/GetAddressTypeList", { signal });
+}
+
+// Release V8 · Phone Book access: { canViewAll, canViewTeam, canEditPrimaryNumber, teamMembers } for the logged-in user
+export function getMyPhoneBookAccess(signal) {
+  return request("/GetMyPhoneBookAccess", { signal });
 }
 
 export function getPhoneBookContactGrid(leadId, signal) {
@@ -77,6 +128,7 @@ export function createPhoneBookContact(contact) {
   });
 }
 
+// Release V8: returns { rows: [phone / email rows], addresses: [saved addresses with their ids] }
 export function savePhoneBookContactGrid(leadId, contact) {
   debugger;
   return request(`/${encodeURIComponent(leadId)}/contacts`, {

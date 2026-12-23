@@ -9,6 +9,9 @@ const MessageBox = ({
   onClose,
   onConfirm,
   confirmMode = false,
+  // Release V8 · Duplicate lead check: optional button texts for questions (default Yes / No)
+  yesLabel = "Yes",
+  noLabel = "No",
 }) => {
   const {
     icon,
@@ -115,7 +118,7 @@ const MessageBox = ({
                 transition
               `}
             >
-              No
+              {noLabel}
             </button>
 
             {/* YES */}
@@ -133,7 +136,7 @@ const MessageBox = ({
                 transition
               `}
             >
-              Yes
+              {yesLabel}
             </button>
           </div>
         ) : (

@@ -64,6 +64,11 @@ export function getCallOutreachTravels(leadId, token, signal) {
   return request(`/GetContactTravelHistory/${encodeURIComponent(leadId)}`, token, signal);
 }
 
+/** Verticals for the "Enquiry type" filter: [{ id, name }] from CRMMaster.LeadCategoryMaster. */
+export function getEnquiryTypesForFilter(token, signal) {
+  return request("/GetEnquiryTypesForFilter", token, signal);
+}
+
 export function getCallOutreachCities(token, signal) {
   return request("/GetContactCities", token, signal);
 }

@@ -18,6 +18,9 @@ export default function PersonalDetailsTab(props) {
 
     getFieldError = () => "",
     setAddresses = () => {},
+    addressTypes = [],
+    addressTypesError = "",
+    isAdding = false,
   } = props;
 
   const fieldErrorProps = (field) => {
@@ -307,13 +310,14 @@ export default function PersonalDetailsTab(props) {
             {renderFieldError("homeBranchId")}
           </Field>
           {/* LAYOUT 2026-12-16: Customer since moved back here from the tab bar, next to the home branch */}
+          {/* Release V8: set automatically (the day the customer is created); only imports may leave it blank */}
           <Field label="Customer since">
             <TextInput
               type="date"
-              value={form.customerSince || ""}
-              onChange={(e) => setValue("customerSince", e.target.value)}
-              title={form.customerSince ? undefined : "Date they became a customer"}
-              max={new Date().toISOString().slice(0, 10)}
+              value={form.customerSince || (isAdding ? new Date().toLocaleDateString("en-CA") : "")}
+              readOnly
+              disabled
+              title="Set automatically: the day the customer was created"
             />
           </Field>
           </div>
@@ -366,6 +370,8 @@ export default function PersonalDetailsTab(props) {
           addresses={form.addresses || []}
           setAddresses={setAddresses}
           cityAreas={cityAreas}
+          addressTypes={addressTypes}
+          addressTypesError={addressTypesError}
         />
       </section>
       {/* Work info: the company this person WORKS FOR (employer) - its own green-grey box */}

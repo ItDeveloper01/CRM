@@ -51,6 +51,7 @@ import SessionExpiryGuard from './SessionExpiryGuard';
 
 // Loaded on demand: the email editor (Jodit) is large and only admins use it.
 const EmailCommunication = React.lazy(() => import('./EmailCommunicationScreens/EmailCommunication'));
+const PermissionMapping = React.lazy(() => import('./RBACSystemScreens/PermissionMapping')); // Release V8
 const CallOutreach = React.lazy(() => import('./CallOutreach/CallOutreach')); // Release V8 · Call Outreach
 const CallOutreachMyCalls = React.lazy(() => import('./CallOutreach/MyCalls')); // Release V8 · Call Outreach: staff calls
 const OutreachReport = React.lazy(() => import('./CallOutreach/OutreachReport')); // Release V8 · Call Outreach: report
@@ -504,6 +505,19 @@ export default function App() {
                   <Route
                     path='/NotificationConfiguration'
                     element={<NotificationConfiguration />}
+                  />
+
+                  {/* =========================================
+                      Permission Mapping (Administration, Release V8)
+                      ========================================= */}
+
+                  <Route
+                    path='/RBAC/PermissionMapping'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading Permission Mapping...</div>}>
+                        <PermissionMapping />
+                      </React.Suspense>
+                    }
                   />
 
                   {/* =========================================
