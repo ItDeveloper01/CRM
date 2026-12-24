@@ -18,6 +18,8 @@ export default function PersonalDetailsTab(props) {
 
     getFieldError = () => "",
     setAddresses = () => {},
+    onAddressPopupTouched, // Release V8: something was typed in the address popup (false when it closes)
+    setAddressesOnForm, // Release V8: changes the form only (removing an address, Undo)
     addressTypes = [],
     addressTypesError = "",
     isAdding = false,
@@ -369,9 +371,12 @@ export default function PersonalDetailsTab(props) {
         <AddressPanel
           addresses={form.addresses || []}
           setAddresses={setAddresses}
+          setAddressesOnForm={setAddressesOnForm}
+          onPopupTouched={onAddressPopupTouched}
           cityAreas={cityAreas}
           addressTypes={addressTypes}
           addressTypesError={addressTypesError}
+          savesAtOnce={!isAdding}
         />
       </section>
       {/* Work info: the company this person WORKS FOR (employer) - its own green-grey box */}

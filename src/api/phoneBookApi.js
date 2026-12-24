@@ -137,6 +137,14 @@ export function savePhoneBookContactGrid(leadId, contact) {
   });
 }
 
+// Release V8: saves only the addresses (the full array) and returns them as stored, with their ids
+export function saveCustomerAddresses(leadId, addresses) {
+  return request(`/${encodeURIComponent(leadId)}/SaveCustomerAddresses`, {
+    method: "PUT",
+    body: JSON.stringify(addresses),
+  });
+}
+
 export function getPhoneBookEmergencyContacts(leadId, token, signal) {
   return request(
     `/${encodeURIComponent(leadId)}/emergency-contacts`,

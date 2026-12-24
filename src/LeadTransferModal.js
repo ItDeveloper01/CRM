@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Dialog,
@@ -18,6 +18,7 @@ import {
   MessageSquareText,
   X,
   Send,
+  RotateCcw,
 } from "lucide-react";
 
 import axios from "axios";
@@ -162,6 +163,12 @@ export default function LeadTransferModal({
   onTransfer,
   loadingUsers,
   selectedLeads = [],
+
+  // Release V8 · Reopen before transfer (2026-12-24)
+  // canReopenLead(lead): same rule as the list's Reopen button. Not passed = option not shown.
+  // onReopenedOnly(entries): leads that were reopened here but, in the end, not transferred.
+  canReopenLead,
+  onReopenedOnly,
 }) {
   /*
    * useGetSessionUser() returns:
@@ -192,6 +199,14 @@ export default function LeadTransferModal({
     useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+
+  // Release V8 · Reopen before transfer (2026-12-24)
+  const [reopenFirst, setReopenFirst] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  // selectionKey -> lead returned by ReopenLeads. Kept so that pressing Transfer again
+  // after a failed transfer does not reopen the same lead twice.
+  const reopenedLeadsRef = useRef(new Map());
 
   /* =======================================================
      NORMALIZE SELECTED LEADS
@@ -260,6 +275,103 @@ export default function LeadTransferModal({
 
   const isBulkTransfer =
     normalizedSelectedLeads.length > 1;
+
+  /* =======================================================
+     REOPEN BEFORE TRANSFER (Release V8, 2026-12-24)
+     ======================================================= */
+
+  const reopenableEntries = useMemo(
+    () =>
+      typeof canReopenLead === "function"
+        ? normalizedSelectedLeadEntries.filter((entry) =>
+            canReopenLead(entry.lead)
+          )
+        : [],
+    [normalizedSelectedLeadEntries, canReopenLead]
+  );
+
+  // "2 Lost, 1 Postponed": the statuses come from the leads themselves.
+  const reopenableStatusText = useMemo(() => {
+    const counts = new Map();
+    reopenableEntries.forEach(({ lead }) => {
+      const status = (lead?.status || "").trim();
+      counts.set(status, (counts.get(status) || 0) + 1);
+    });
+    return [...counts]
+      .map(([status, count]) =>
+        isBulkTransfer ? `${count} ${status}` : status
+      )
+      .join(", ");
+  }, [reopenableEntries, isBulkTransfer]);
+
+  const reasonMissing = reopenFirst && !reason.trim();
+
+  /*
+   * Calls the existing ReopenLeads API for the leads not reopened yet.
+   * It writes the "Reopened" history entry; the transfer that follows
+   * writes its own. Throws when any lead could not be reopened, so that
+   * nothing is transferred in that case.
+   */
+  const reopenSelectedLeads = async () => {
+    const pending = reopenableEntries.filter(
+      (entry) => !reopenedLeadsRef.current.has(entry.selectionKey)
+    );
+    if (pending.length === 0) return;
+
+    const { data } = await axios.post(
+      config.apiUrl + "/TempLead/ReopenLeads",
+      {
+        LeadsToOpen: pending.map((entry) => ({
+          SelectionKey: entry.selectionKey,
+          Lead: entry.lead,
+        })),
+        Reason: reason.trim(),
+        RequestedByUserId: sessionUser?.user?.userId,
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${sessionUser.token}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    (data?.reopenedLeads || []).forEach((entry) => {
+      if (entry?.selectionKey && entry?.lead) {
+        reopenedLeadsRef.current.set(entry.selectionKey, entry.lead);
+      }
+    });
+
+    const notReopened = pending.filter(
+      (entry) => !reopenedLeadsRef.current.has(entry.selectionKey)
+    );
+    if (notReopened.length > 0) {
+      const names = notReopened
+        .map((entry) => getLeadName(entry.lead))
+        .join(", ");
+      const why = [
+        ...new Set(
+          (data?.failures || []).map((f) => f?.reason).filter(Boolean)
+        ),
+      ].join(" ");
+      const error = new Error("Reopen failed");
+      error.userMessage =
+        `Could not reopen: ${names}. ${why || data?.message || ""} Nothing was transferred.`;
+      throw error;
+    }
+  };
+
+  const handleClose = () => {
+    // Reopened, but the transfer never went through: the list must still know.
+    const reopenedOnly = [...reopenedLeadsRef.current].map(
+      ([selectionKey, lead]) => ({ selectionKey, lead })
+    );
+    reopenedLeadsRef.current = new Map();
+    onClose();
+    if (reopenedOnly.length > 0) {
+      onReopenedOnly?.(reopenedOnly);
+    }
+  };
 
   /* =======================================================
      BRANCH / DESIGNATION HELPERS
@@ -413,6 +525,9 @@ export default function LeadTransferModal({
     setUserList([]);
     setReason("");
     setSubmitting(false);
+    setReopenFirst(false);
+    setErrorMessage("");
+    reopenedLeadsRef.current = new Map();
 
     fetchBranchesandDesignations();
 
@@ -576,8 +691,18 @@ export default function LeadTransferModal({
       return;
     }
 
+    if (reasonMissing) {
+      return;
+    }
+
     try {
       setSubmitting(true);
+      setErrorMessage("");
+
+      // Release V8 · Reopen first, then transfer the reopened (Open) leads.
+      if (reopenFirst) {
+        await reopenSelectedLeads();
+      }
 
       /*
        * IMPORTANT:
@@ -598,7 +723,14 @@ export default function LeadTransferModal({
 
       const payload = {
         SelectedLeads:
-          normalizedSelectedLeadEntries,
+          normalizedSelectedLeadEntries.map((entry) =>
+            reopenedLeadsRef.current.has(entry.selectionKey)
+              ? {
+                  selectionKey: entry.selectionKey,
+                  lead: reopenedLeadsRef.current.get(entry.selectionKey),
+                }
+              : entry
+          ),
 
         SelectedLead: null,
 
@@ -662,6 +794,25 @@ export default function LeadTransferModal({
       //   });
       // }
 
+      // Transferred leads are done; any left here were only reopened.
+      (response.data?.transferredLeads || []).forEach((entry) =>
+        reopenedLeadsRef.current.delete(entry?.selectionKey)
+      );
+      const reopenedOnly = [...reopenedLeadsRef.current].map(
+        ([selectionKey, lead]) => ({ selectionKey, lead })
+      );
+      reopenedLeadsRef.current = new Map();
+      if (reopenedOnly.length > 0) {
+        onReopenedOnly?.(reopenedOnly, { silent: true });
+        // Shown by the list together with its "could not be transferred" message.
+        response.data.errors = [
+          ...(response.data.errors || []),
+          `Reopened but not transferred: ${reopenedOnly
+            .map((entry) => getLeadName(entry.lead))
+            .join(", ")}`,
+        ];
+      }
+
       if (onTransfer) {
         await onTransfer(response.data);
       }
@@ -682,6 +833,16 @@ export default function LeadTransferModal({
        * Do NOT close modal on failure.
        * User can retry.
        */
+      const apiMessage =
+        error?.userMessage ||
+        error?.response?.data?.message ||
+        "Something went wrong. Please try again.";
+
+      setErrorMessage(
+        !error?.userMessage && reopenedLeadsRef.current.size > 0
+          ? `Reopened, but not transferred yet: ${apiMessage} Press the button again to transfer.`
+          : apiMessage
+      );
     } finally {
       setSubmitting(false);
     }
@@ -694,7 +855,8 @@ export default function LeadTransferModal({
   const canTransfer =
     !submitting &&
     normalizedSelectedLeads.length > 0 &&
-    !!selectedUser;
+    !!selectedUser &&
+    !reasonMissing;
 
   /* =======================================================
      RENDER
@@ -706,7 +868,7 @@ export default function LeadTransferModal({
       onClose={
         submitting
           ? undefined
-          : onClose
+          : handleClose
       }
       fullWidth
       maxWidth="lg"
@@ -772,7 +934,7 @@ export default function LeadTransferModal({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={submitting}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -1235,6 +1397,44 @@ export default function LeadTransferModal({
         </div>
 
         {/* ===================================================
+            REOPEN BEFORE TRANSFER (Release V8, 2026-12-24)
+            =================================================== */}
+
+        {reopenableEntries.length > 0 && (
+          <label
+            className={`mb-3 flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${
+              reopenFirst
+                ? "border-blue-300 bg-blue-50"
+                : "border-slate-200 bg-white"
+            }`}
+          >
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-blue-600"
+              checked={reopenFirst}
+              disabled={submitting || reopenedLeadsRef.current.size > 0}
+              onChange={(e) => {
+                setReopenFirst(e.target.checked);
+                setErrorMessage("");
+              }}
+            />
+
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
+                <RotateCcw size={14} className="shrink-0 text-blue-600" />
+                Reopen before transfer ({reopenableStatusText})
+              </span>
+
+              <span className="mt-0.5 block text-[11px] text-slate-500">
+                {reopenFirst
+                  ? "The new user will receive it as Open. Reopen and transfer are both saved in history."
+                  : "If not ticked, the new user receives it with its current status."}
+              </span>
+            </span>
+          </label>
+        )}
+
+        {/* ===================================================
             REASON + SUMMARY
             =================================================== */}
 
@@ -1242,7 +1442,11 @@ export default function LeadTransferModal({
           <div className="rounded-xl border border-slate-200 bg-white p-3 md:col-span-4">
             <SectionTitle
               icon={MessageSquareText}
-              title="Transfer Reason"
+              title={
+                reopenFirst
+                  ? "Reason for reopen and transfer *"
+                  : "Transfer Reason"
+              }
             />
 
             <TextField
@@ -1256,7 +1460,11 @@ export default function LeadTransferModal({
                   e.target.value
                 )
               }
-              placeholder="Enter reason for transferring this lead..."
+              placeholder={
+                reopenFirst
+                  ? "Enter reason (required to reopen)..."
+                  : "Enter reason for transferring this lead..."
+              }
               sx={{
                 ...compactFieldSx,
 
@@ -1313,6 +1521,15 @@ export default function LeadTransferModal({
             />
           </div>
         </div>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-600"
+          >
+            {errorMessage}
+          </div>
+        )}
       </DialogContent>
 
       {/* =====================================================
@@ -1356,7 +1573,7 @@ export default function LeadTransferModal({
 
           <Button
             variant="outlined"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={submitting}
             startIcon={
               <X size={15} />
@@ -1430,9 +1647,11 @@ export default function LeadTransferModal({
           >
             {submitting
               ? "Transferring..."
-              : isBulkTransfer
-                ? `Transfer ${normalizedSelectedLeads.length} Leads`
-                : "Transfer Lead"}
+              : `${reopenFirst ? "Reopen & Transfer" : "Transfer"} ${
+                  isBulkTransfer
+                    ? `${normalizedSelectedLeads.length} Leads`
+                    : "Lead"
+                }`}
           </Button>
         </div>
       </div>

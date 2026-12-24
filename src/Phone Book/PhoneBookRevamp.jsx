@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import useUnsavedChangesGuard from "./useUnsavedChangesGuard"; // Release V8
 import PersonalDetailsTab from "./components/PersonalDetailsTab";
 import {
   buildAddressesPayload, hasUnsavedAddressDetails, isBrowserAddress, mapAddressesFromApi,
-  matchesCategoryFilter, mergeBrowserAddresses,
+  matchesCategoryFilter, isContactFormChanged, mergeBrowserAddresses, splitAddressesToSaveNow, withoutRemovedAddresses,
 } from "./phoneBookV8"; // V8 2026-12-17
 import ContactMethodsTab from "./components/ContactMethodsTab";
 import EnquiriesTab from "./components/EnquiriesTab"; // Release V8
@@ -28,6 +30,7 @@ import {
   getPhoneBookCustomerTypes,
   findPhoneBookMatches,
   savePhoneBookContactGrid,
+  saveCustomerAddresses, // Release V8
   savePhoneBookEmergencyContacts,
   getPhoneBookMaritalStatus,
   getPhoneBookAddressTypes, // Release V8
@@ -1066,6 +1069,18 @@ export default function PhoneBookRevamp({
     (Boolean(phoneBookAccess?.canViewTeam) && teamMembers.length > 0);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyContact);
+  // Release V8: the form as it was before the user's first change (null = nothing changed since it was
+  // opened or saved). Used for the "Unsaved changes" bar and to ask before the changes are lost.
+  const [formBeforeChanges, setFormBeforeChanges] = useState(null);
+  const [isAddressPopupTouched, setIsAddressPopupTouched] = useState(false);
+  const isFormChanged = useMemo(() => isContactFormChanged(formBeforeChanges, form), [formBeforeChanges, form]);
+  const hasUnsavedChanges = isFormChanged || isAddressPopupTouched;
+  const unsavedGuard = useUnsavedChangesGuard(hasUnsavedChanges);
+  const forgetChanges = () => {
+    setFormBeforeChanges(null);
+    setIsAddressPopupTouched(false);
+  };
+  const lastSelectedContactRef = useRef(null);
   const [activeTab, setActiveTab] = useState("details");
   const [toast, setToast] = useState("");
   const [formErrors, setFormErrors] = useState([]);
@@ -1563,8 +1578,11 @@ export default function PhoneBookRevamp({
     isAdding
       ? null
       : contacts.find((contact) => contact.id === selectedContactId) ||
+      // Release V8: a search or filter that hides the open contact must not drop its unsaved changes
+      (hasUnsavedChanges && lastSelectedContactRef.current) ||
       filteredContacts[0] ||
       null;
+  lastSelectedContactRef.current = selectedContact;
   // Release V8: Enquiries tab count from the list row until the tab itself loads
   const listEnquiryCount = Array.isArray(selectedContact?.enquiryCounts)
     ? selectedContact.enquiryCounts.reduce((total, item) => total + (item.count || 0), 0)
@@ -1700,6 +1718,7 @@ export default function PhoneBookRevamp({
       !canCreateContact
     ) return;
     setIsAdding(true);
+    forgetChanges();
     setSelectedContactId(null);
     setEditingId(null);
     setFormErrors([]);
@@ -1749,6 +1768,7 @@ export default function PhoneBookRevamp({
     );
   }, [isAdding, customerTypes]);
   const openEdit = (contact) => {
+    forgetChanges();
     setIsAdding(false);
     setSelectedContactId(contact.id);
     setEditingId(contact.id);
@@ -1782,7 +1802,9 @@ export default function PhoneBookRevamp({
     formErrors.some((error) => error.field === field);
   const getFieldError = (field) =>
     formErrors.find((error) => error.field === field)?.message || "";
+  // every change by the user goes through here (data loaded from the CRM uses setForm)
   const updateForm = (updater) => {
+    setFormBeforeChanges((current) => current ?? form);
     setForm(updater);
   };
   const setCompanyDetail = (field, value) =>
@@ -1960,7 +1982,7 @@ export default function PhoneBookRevamp({
   // the primary address's City and Area to the contact, which are saved to the CRM.
   const setAddresses = (addresses) =>
     updateForm((current) => {
-      const primary = addresses.find((a) => a.isPrimary);
+      const primary = withoutRemovedAddresses(addresses).find((a) => a.isPrimary);
       return {
         ...current,
         addresses,
@@ -1968,6 +1990,49 @@ export default function PhoneBookRevamp({
         area: primary?.area || "",
       };
     });
+  // Release V8: the address popup saves to the CRM at once (only the addresses; other unsaved changes on
+  // the form stay as they are). A new contact does not exist yet: its addresses go with the contact's Save.
+  // Returns false when they could not be saved, so the popup stays open with what was typed.
+  const saveAddresses = async (addresses) => {
+    if (isAdding || !editingId) {
+      setAddresses(addresses);
+      return true;
+    }
+    const contactId = editingId;
+    beginWait("Saving addresses...");
+    try {
+      const types = addressTypes.length ? addressTypes : await getPhoneBookAddressTypes();
+      if (!types?.length) throw new Error("Address types could not be loaded. Please try again.");
+      // addresses marked as removed stay in the CRM until the contact is saved
+      const { toSave, onlyOnForm } = splitAddressesToSaveNow(addresses);
+      const removedIds = new Set(addresses.filter((a) => a.removed).map((a) => String(a.id)));
+      const saved = await saveCustomerAddresses(Number(contactId), buildAddressesPayload({ addresses: toSave }, types));
+      const fields = savedAddressFields(saved);
+      fields.city = fields.primaryAddress.city || "";
+      fields.area = fields.primaryAddress.area || "";
+      const formAddresses = [
+        ...fields.addresses.map((a) => (removedIds.has(String(a.id)) ? { ...a, removed: true } : a)),
+        ...onlyOnForm,
+      ];
+      const formPrimary = withoutRemovedAddresses(formAddresses).find((a) => a.isPrimary);
+      const formFields = {
+        ...fields, addresses: formAddresses, city: formPrimary?.city || "", area: formPrimary?.area || "",
+      };
+      fields.addresses = [...fields.addresses, ...onlyOnForm.map((a) => ({ ...a, removed: false }))];
+      setForm((current) => (String(current.id) === String(contactId) ? { ...current, ...formFields } : current));
+      // these addresses are saved now: only the other changes still count as unsaved
+      setFormBeforeChanges((current) => current && { ...current, addresses: fields.addresses });
+      setContacts((current) =>
+        current.map((contact) => (contact.id === contactId ? { ...contact, ...fields } : contact)));
+      notify("Addresses saved.");
+      return true;
+    } catch (error) {
+      showMessage(error.message || "Unable to save the addresses.", MESSAGE_TYPES.ERROR);
+      return false;
+    } finally {
+      endWait();
+    }
+  };
   const setArrayItem = (key, index, field, value) =>
     updateForm((current) => ({
       ...current,
@@ -2029,7 +2094,7 @@ export default function PhoneBookRevamp({
       return;
     }
     const originalContact = editingId
-      ? contacts.find((contact) => contact.id === editingId)
+      ? contacts.find((contact) => contact.id === editingId) || selectedContact // hidden by a search
       : null;
     const editableTabs = new Set(
       visibleTabs
@@ -2062,7 +2127,7 @@ export default function PhoneBookRevamp({
       showMessage(message, MESSAGE_TYPES.WARNING);
       return;
     }
-    const addresses = form.addresses.map((a) => ({ ...a }));
+    const addresses = withoutRemovedAddresses(form.addresses).map((a) => ({ ...a })); // Release V8
     if (addresses.length && !addresses.some((a) => a.isPrimary))
       addresses[0].isPrimary = true;
     const primaryAddress =
@@ -2214,6 +2279,7 @@ export default function PhoneBookRevamp({
           ? current.map((c) => (c.id === editingId ? cleaned : c))
           : [...current, cleaned],
       );
+      forgetChanges();
       setIsAdding(false);
       setEditingId(cleaned.id);
       setSelectedContactId(cleaned.id);
@@ -2700,7 +2766,8 @@ export default function PhoneBookRevamp({
     lockPrimaryNumber: !isAdding && !canEditPrimaryNumber, // Release V8 · Phone Book access
     isAdding, // Release V8: Customer since shows today for a new contact
     setFamilyMemberEmergency,
-    setArrayItem, addArrayItem, removeArrayItem, setAddressItem, addAddress, setAddresses,
+    setArrayItem, addArrayItem, removeArrayItem, setAddressItem, addAddress, setAddresses: saveAddresses, setAddressesOnForm: setAddresses,
+    onAddressPopupTouched: setIsAddressPopupTouched,
     removeAddress, addTagValue, familyTagInput, setFamilyTagInput,
     interestInput, setInterestInput, handlePhotoUpload, inputClass,
   };
@@ -2759,7 +2826,7 @@ export default function PhoneBookRevamp({
             {canCreateContact && (
               <button
                 type="button"
-                onClick={openAdd}
+                onClick={() => unsavedGuard.askBefore(openAdd)}
                 className="phonebook-button phonebook-button-primary"
               >
                 <span aria-hidden="true">＋</span> Add contact
@@ -2972,7 +3039,10 @@ export default function PhoneBookRevamp({
                       <button
                         type="button"
                         className="phonebook-contact-select"
-                        onClick={() => openEdit(contact)}
+                        onClick={() => {
+                          if (isSelected && hasUnsavedChanges) return; // already open
+                          unsavedGuard.askBefore(() => openEdit(contact));
+                        }}
                         aria-current={isSelected ? "true" : undefined}
                       >
                         {contact.photo ? (
@@ -3032,7 +3102,7 @@ export default function PhoneBookRevamp({
                     <strong>No contacts found</strong>
                     <span>Try a different search or filter.</span>
                     {canCreateContact && (
-                      <button type="button" onClick={openAdd} className="phonebook-button phonebook-button-primary">
+                      <button type="button" onClick={() => unsavedGuard.askBefore(openAdd)} className="phonebook-button phonebook-button-primary">
                         Add contact
                       </button>
                     )}
@@ -3084,7 +3154,10 @@ export default function PhoneBookRevamp({
             {!resolvedPermissions.canViewContact && !isAdding ? (
               <div className="phonebook-profile-empty">You do not have permission to view contact details.</div>
             ) : selectedContact || isAdding ? (
-              <form onSubmit={saveContact} className="phonebook-editor-form">
+              <form
+                onSubmit={saveContact}
+                className="phonebook-editor-form"
+              >
                 <header className="phonebook-profile-header">
                   {(form.photo || selectedContact?.photo) ? (
                     <img src={form.photo || selectedContact.photo} alt="" className="phonebook-profile-avatar" />
@@ -3149,6 +3222,12 @@ export default function PhoneBookRevamp({
 
                 {visibleTabs.length > 0 ? (
                   <>
+                    {hasUnsavedChanges && (
+                      <div role="status" className="phonebook-unsaved-bar">
+                        <strong>Unsaved changes</strong>
+                        <span>Click {isAdding ? "Save Contact" : "Update Contact"} to save them.</span>
+                      </div>
+                    )}
                     <div className="phonebook-profile-tabbar">
                     <div role="tablist" aria-label="Contact sections" className="phonebook-profile-tabs">
                       {visibleTabs.map(({ key, label }) => (
@@ -3297,7 +3376,7 @@ export default function PhoneBookRevamp({
                             Cancel
                           </button>
                           <button type="submit" className="phonebook-button phonebook-button-primary">
-                            {isAdding ? "Save lead" : "Update lead"}
+                            {isAdding ? "Save Contact" : "Update Contact"}
                           </button>
                         </div>
                       )}
@@ -3313,6 +3392,24 @@ export default function PhoneBookRevamp({
           </section>
         </main>
       </div>
+      {/* Release V8: on the body and above the address popup, which may be open */}
+      {unsavedGuard.isAsking && createPortal(
+        <div style={{ position: "relative", zIndex: 100000 }}>
+          <MessageBox
+            show
+            type={MESSAGE_TYPES.QUESTION}
+            message={isAdding
+              ? "You have unsaved changes.\nThis new contact and its addresses are not saved yet. If you leave now, they will be lost."
+              : `You have unsaved changes.\nThe changes to ${getFullName(form)} are not saved yet. If you leave now, they will be lost.`}
+            yesLabel="Leave without saving"
+            noLabel="Stay"
+            onClose={unsavedGuard.stay}
+            onConfirm={unsavedGuard.leave}
+            confirmMode={true}
+          />
+        </div>,
+        document.body,
+      )}
       {duplicateConfirmation && (
         <MessageBox
           show={Boolean(duplicateConfirmation)}
