@@ -1,15 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { addressHasContent, isOtherAddressType, resolveAddressType } from "../phoneBookV8";
+import MessageBox from "../../MessageBox";
+import { MESSAGE_TYPES } from "../../Constants";
+import { addressHasContent, isOtherAddressType, resolveAddressType, withoutRemovedAddresses } from "../phoneBookV8";
 
 // Address panel on the right of the Personal details tab (compact cards like an
 // online-shop "Select a delivery address" list). Everything is typed by hand;
 // City and Area suggest values from the CRM city/area list but accept any text.
-// Release V8: the whole list is saved to the CRM (dbo.LeadAddress) with the contact's Save button.
+// Release V8: for a saved contact, adding, editing and choosing the primary go to the CRM at once
+// (dbo.LeadAddress). Removing only marks the address (removed: true, with Undo); it is removed in the CRM
+// by the contact's Save button. For a new contact everything goes with the Save button.
 // The type buttons (Home, Work, Office, Other) come from CRMMaster.AddressTypeMaster.
 
+let draftNumber = 0; // keeps ids apart when two drafts are made in the same millisecond
 export const blankAddressDraft = () => ({
-  id: `address_${Date.now()}`,
+  id: `address_${Date.now()}_${(draftNumber += 1)}`,
   addressTypeId: null,
   addressName: "",
   addressType: "",
@@ -59,7 +64,7 @@ function AddressLines({ address }) {
   );
 }
 
-function AddressForm({ draft, setDraft, errors, cityAreas, addressTypes, addressTypesError, onSave, onCancel, isNew }) {
+function AddressForm({ draft, setDraft, errors, cityAreas, addressTypes, addressTypesError, onSave, onCancel, onSelectType, filledTypeIds, saveLabel, saving, isNew }) {
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
   const isCustomName = isOtherAddressType(
     addressTypes.find((type) => type.addressTypeId === draft.addressTypeId),
@@ -100,9 +105,10 @@ function AddressForm({ draft, setDraft, errors, cityAreas, addressTypes, address
             role="radio"
             aria-checked={draft.addressTypeId === type.addressTypeId}
             className={`phonebook-address-chip ${draft.addressTypeId === type.addressTypeId ? "is-selected" : ""}`}
-            onClick={() => set("addressTypeId", type.addressTypeId)}
+            onClick={() => onSelectType(type.addressTypeId)}
           >
             {type.name}
+            {filledTypeIds.has(type.addressTypeId) && <span aria-hidden="true"> ✓</span>}
           </button>
         ))}
         {addressTypes.length === 0 && (
@@ -133,8 +139,8 @@ function AddressForm({ draft, setDraft, errors, cityAreas, addressTypes, address
         {areaOptions.map((area) => <option key={area} value={area} />)}
       </datalist>
       <div className="phonebook-address-form-actions">
-        <button type="button" className="phonebook-address-save" onClick={onSave}>
-          {isNew ? "Add address" : "Save address"}
+        <button type="button" className="phonebook-address-save" onClick={onSave} disabled={saving}>
+          {saveLabel}
         </button>
         <button type="button" className="phonebook-address-cancel" onClick={onCancel}>
           Cancel
@@ -177,13 +183,48 @@ function AddressDialog({ title, onCancel, children }) {
   );
 }
 
-export default function AddressPanel({ addresses = [], setAddresses, cityAreas = {}, addressTypes = [], addressTypesError = "" }) {
+export default function AddressPanel({ addresses = [], setAddresses, setAddressesOnForm = setAddresses, onPopupTouched = () => {}, cityAreas = {}, addressTypes = [], addressTypesError = "", savesAtOnce = false }) {
   // editing: null, "new" or the id of the address being edited
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState(null);
   const [errors, setErrors] = useState({});
+  // Every type has its own values in the popup, like tabs: type id -> what was typed for the types not shown
+  const [otherDrafts, setOtherDrafts] = useState({});
+  const [saving, setSaving] = useState(false);
 
-  const saved = addresses.filter(addressHasContent);
+  const [removingId, setRemovingId] = useState(null); // the address the user is asked about
+
+  const all = addresses.filter(addressHasContent); // with the ones marked as removed
+  const saved = withoutRemovedAddresses(all);
+  const removed = all.filter((a) => a.removed);
+
+  const toDraft = (address) => {
+    const { addressTypeId, addressName } = resolveAddressType(address, addressTypes);
+    return { ...blankAddressDraft(), ...address, addressTypeId, addressName };
+  };
+  // while editing, another type opens the saved address of that type (null = none, so a new one)
+  const getSavedDraft = (addressTypeId) => {
+    if (editing === "new") return null;
+    const address = saved.find((a) => resolveAddressType(a, addressTypes).addressTypeId === addressTypeId);
+    return address ? toDraft(address) : null;
+  };
+  const isSaved = (item) => saved.some((a) => a.id === item?.id);
+  const isNewDraft = !isSaved(draft);
+  const selectType = (addressTypeId) => {
+    if (addressTypeId === draft.addressTypeId) return;
+    const { [addressTypeId]: typedBefore, ...rest } = otherDrafts;
+    setOtherDrafts({ ...rest, [draft.addressTypeId]: draft });
+    setDraft(typedBefore || getSavedDraft(addressTypeId) || { ...blankAddressDraft(), addressTypeId });
+    setErrors({});
+  };
+  // The types to save: every type that has something typed, in the order of the master
+  const hasValues = (item) => isSaved(item) || addressHasContent(item) || Boolean(String(item.addressName || "").trim());
+  const draftsToSave = () => {
+    const order = (item) => addressTypes.findIndex((type) => type.addressTypeId === item.addressTypeId);
+    const filled = [draft, ...Object.values(otherDrafts)].filter(hasValues).sort((a, b) => order(a) - order(b));
+    return filled.length ? filled : [draft];
+  };
+  const popupDrafts = draft ? draftsToSave() : [];
 
   const startAdd = () => {
     // suggest the first type (Home, Work, Office) the contact does not have yet
@@ -191,49 +232,72 @@ export default function AddressPanel({ addresses = [], setAddresses, cityAreas =
     const suggested =
       addressTypes.find((type) => !isOtherAddressType(type) && !used.has(type.addressTypeId)) || addressTypes[0];
     setDraft({ ...blankAddressDraft(), addressTypeId: suggested?.addressTypeId ?? null });
+    setOtherDrafts({});
     setErrors({});
     setEditing("new");
   };
   const startEdit = (address) => {
-    const { addressTypeId, addressName } = resolveAddressType(address, addressTypes);
-    setDraft({ ...blankAddressDraft(), ...address, addressTypeId, addressName });
+    setDraft(toDraft(address));
+    setOtherDrafts({});
     setErrors({});
     setEditing(address.id);
   };
   const cancel = () => {
+    onPopupTouched(false);
     setEditing(null);
     setDraft(null);
+    setOtherDrafts({});
     setErrors({});
   };
-  const save = () => {
+  const cleanDraft = (item) => {
     const clean = Object.fromEntries(
-      Object.entries(draft).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]),
+      Object.entries(item).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]),
     );
-    const type = addressTypes.find((item) => item.addressTypeId === clean.addressTypeId);
+    const type = addressTypes.find((entry) => entry.addressTypeId === clean.addressTypeId);
     if (type) {
       if (!isOtherAddressType(type)) clean.addressName = "";
       clean.addressType = clean.addressName || type.name;
     }
-    const found = validateDraft(clean, type);
-    setErrors(found);
-    if (Object.keys(found).length) return;
-    let next =
-      editing === "new"
-        ? [...saved, { ...clean, isPrimary: saved.length === 0 }]
-        : saved.map((a) => (a.id === editing ? { ...clean, isPrimary: a.isPrimary } : a));
+    return { clean, errors: validateDraft(clean, type) };
+  };
+  const save = async () => {
+    const checked = popupDrafts.map((item) => ({ item, ...cleanDraft(item) }));
+    const wrong =
+      checked.find(({ item, errors: found }) => item === draft && Object.keys(found).length) ||
+      checked.find(({ errors: found }) => Object.keys(found).length);
+    if (wrong) {
+      // show the type that needs attention, with its messages
+      if (wrong.item !== draft) selectType(wrong.item.addressTypeId);
+      setErrors(wrong.errors);
+      return;
+    }
+    let next = all;
+    checked.forEach(({ clean }) => {
+      next = isSaved(clean)
+        ? next.map((a) => (a.id === clean.id ? { ...clean, isPrimary: !!a.isPrimary } : a))
+        : [...next, { ...clean, isPrimary: !next.some((a) => a.isPrimary) }];
+    });
     if (next.length && !next.some((a) => a.isPrimary)) next = next.map((a, i) => ({ ...a, isPrimary: i === 0 }));
-    setAddresses(next);
+    const result = setAddresses(next);
+    if (typeof result?.then === "function") {
+      setSaving(true);
+      const done = await result;
+      setSaving(false);
+      if (done === false) return; // not saved: the popup stays open with what was typed
+    }
     cancel();
   };
-  const makePrimary = (id) => setAddresses(saved.map((a) => ({ ...a, isPrimary: a.id === id })));
-  const remove = (id) => {
-    const target = saved.find((a) => a.id === id);
-    const label = target?.addressType || "this address";
-    if (!window.confirm(`Remove the "${label}" address?`)) return;
-    let next = saved.filter((a) => a.id !== id);
-    if (next.length && !next.some((a) => a.isPrimary)) next = next.map((a, i) => ({ ...a, isPrimary: i === 0 }));
-    setAddresses(next);
-    if (editing === id) cancel();
+  const makePrimary = (id) => setAddresses(all.map((a) => ({ ...a, isPrimary: a.id === id })));
+  const labelOf = (address) => address.addressType || "Address";
+  const markRemoved = (id, isRemoved) =>
+    setAddressesOnForm(all.map((a) => (a.id === id ? { ...a, removed: isRemoved } : a)));
+  const removing = saved.find((a) => a.id === removingId);
+  // the address that takes over when the primary one is removed
+  const nextPrimary = removing?.isPrimary ? saved.find((a) => a.id !== removingId) : null;
+  const saveButton = savesAtOnce ? "Update Contact" : "Save Contact";
+  const confirmRemove = () => {
+    markRemoved(removing.id, true);
+    setRemovingId(null);
   };
 
   return (
@@ -274,29 +338,73 @@ export default function AddressPanel({ addresses = [], setAddresses, cityAreas =
               {editing === null && (
                 <div className="phonebook-address-actions">
                   <button type="button" onClick={() => startEdit(address)}>Edit</button>
-                  <button type="button" onClick={() => remove(address.id)}>Remove</button>
+                  <button type="button" onClick={() => setRemovingId(address.id)}>Remove</button>
                 </div>
               )}
             </li>
         ))}
       </ul>
+      {editing === null && removed.map((address) => (
+        <div key={address.id} role="status" className="phonebook-address-removed">
+          <span>
+            <strong>{labelOf(address)}</strong> will be removed when you click {saveButton}.
+          </span>
+          <button
+            type="button"
+            aria-label={`Undo removing ${labelOf(address)}`}
+            onClick={() => markRemoved(address.id, false)}
+          >
+            Undo
+          </button>
+        </div>
+      ))}
+      {removing && createPortal(
+        <div style={{ position: "relative", zIndex: 100000 }}>
+          <MessageBox
+            show
+            type={MESSAGE_TYPES.QUESTION}
+            message={`Remove the "${labelOf(removing)}" address?${
+              nextPrimary ? `\n"${labelOf(nextPrimary)}" will become the primary address.` : ""
+            }\nIt is removed from the CRM only when you click ${saveButton}. Until then you can undo it.`}
+            yesLabel="Remove"
+            noLabel="Keep"
+            onClose={() => setRemovingId(null)}
+            onConfirm={confirmRemove}
+            confirmMode={true}
+          />
+        </div>,
+        document.body,
+      )}
       {editing !== null && draft && (
-        <AddressDialog title={editing === "new" ? "Add address" : "Edit address"} onCancel={cancel}>
+        <AddressDialog title={isNewDraft ? "Add address" : "Edit address"} onCancel={cancel}>
           <AddressForm
             draft={draft}
-            setDraft={setDraft}
+            setDraft={(change) => {
+              onPopupTouched(true);
+              setDraft(change);
+            }}
             errors={errors}
             cityAreas={cityAreas}
             addressTypes={addressTypes}
             addressTypesError={addressTypesError}
             onSave={save}
             onCancel={cancel}
-            isNew={editing === "new"}
+            onSelectType={selectType}
+            filledTypeIds={new Set(popupDrafts.filter(hasValues).map((item) => item.addressTypeId))}
+            saveLabel={
+              saving ? "Saving..."
+                : popupDrafts.length > 1 ? `Save ${popupDrafts.length} addresses`
+                : isSaved(popupDrafts[0]) ? "Save address" : "Add address"
+            }
+            saving={saving}
+            isNew={isNewDraft}
           />
         </AddressDialog>
       )}
       <p className="phonebook-address-note">
-        Addresses are saved to the CRM when you save the contact.
+        {savesAtOnce
+          ? "Added and edited addresses are saved to the CRM at once. A removal is saved when you click Update Contact."
+          : "The addresses are saved to the CRM when you save the new contact."}
       </p>
     </aside>
   );

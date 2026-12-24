@@ -3,6 +3,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import AddressPanel from "./AddressPanel";
 import PersonalDetailsTab from "./PersonalDetailsTab";
 
+jest.mock("intl-tel-input/i18n", () => ({ bg: {} }), { virtual: true }); // ES module that jest cannot load
+
 const cityAreas = { Pune: ["Kothrud", "Baner"], Mumbai: ["Andheri"] };
 
 const addressTypes = [
@@ -95,16 +97,90 @@ describe("AddressPanel", () => {
     expect(onChange.mock.calls.at(-1)[0][1]).toMatchObject({ addressTypeId: 2, addressType: "Work", isPrimary: false });
   });
 
-  test("editing keeps the id, and a type other than Other clears the typed name", () => {
+  test("each type has its own values in a new address: switching starts blank, going back restores", () => {
     const onChange = jest.fn();
-    render(<Harness onChange={onChange} initial={[{ id: "9", addressTypeId: 4, addressName: "Farm house", addressType: "Farm house", city: "Pune", isPrimary: true }]} />);
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    expect(field("Address name").value).toBe("Farm house");
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "＋ Add address" }));
+    fireEvent.change(field("Street / Road"), { target: { value: "Karve Road" } });
+    fireEvent.change(field("Pincode"), { target: { value: "4110" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add address" }));
+    expect(screen.getByText("City is required.")).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("radio", { name: "Office" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    ["Flat / House no., Building", "Street / Road", "Landmark", "City *", "Area", "State", "Pincode"]
+      .forEach((label) => expect(field(label).value).toBe(""));
+    expect(field("Country").value).toBe("India");
+    expect(screen.queryByText("City is required.")).not.toBeInTheDocument();
+
+    fireEvent.change(field("City *"), { target: { value: "Mumbai" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Home" }));
+    expect(field("Street / Road").value).toBe("Karve Road");
+    expect(field("City *").value).toBe("");
+    fireEvent.click(screen.getByRole("radio", { name: "Office" }));
+    expect(field("City *").value).toBe("Mumbai");
+
+    // nothing typed is dropped: Home is not complete, so it is shown with its message
+    fireEvent.change(field("City *"), { target: { value: "Thane" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save 2 addresses" }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
+    expect(screen.getByText("City is required.")).toBeInTheDocument();
+    fireEvent.change(field("City *"), { target: { value: "Pune" } });
+    fireEvent.change(field("Pincode"), { target: { value: "411004" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save 2 addresses" }));
+    expect(onChange.mock.calls.at(-1)[0].map((a) => [a.addressType, a.city, a.lane, a.isPrimary]))
+      .toEqual([["Home", "Pune", "Karve Road", true], ["Office", "Thane", "", false]]);
+  });
+
+  test("Home, Work and Office filled in one go are all saved; an empty type that was only looked at is not", () => {
+    const onChange = jest.fn();
+    render(<Harness onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "＋ Add address" }));
+    [["Home", "Pune"], ["Work", "Mumbai"], ["Office", "Nashik"]].forEach(([type, city]) => {
+      fireEvent.click(screen.getByRole("radio", { name: type }));
+      fireEvent.change(field("City *"), { target: { value: city } });
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save 3 addresses" }));
+    const list = onChange.mock.calls.at(-1)[0];
+    expect(list.map((a) => [a.addressType, a.city, a.isPrimary]))
+      .toEqual([["Home", "Pune", true], ["Work", "Mumbai", false], ["Office", "Nashik", false]]);
+    expect(new Set(list.map((a) => a.id)).size).toBe(3);
+  });
+
+  test("editing Home and switching to a type without an address starts blank and adds it; Home stays", () => {
+    const onChange = jest.fn();
+    render(<Harness onChange={onChange} initial={[{ id: "9", addressTypeId: 1, addressType: "Home", lane: "Karve Road", city: "Pune", isPrimary: true }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(field("City *").value).toBe("Pune");
+    fireEvent.click(screen.getByRole("radio", { name: "Office" }));
+    expect(field("City *").value).toBe("");
+    expect(field("Street / Road").value).toBe("");
+    fireEvent.change(field("City *"), { target: { value: "Mumbai" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save 2 addresses" }));
     expect(onChange.mock.calls.at(-1)[0]).toEqual([
-      expect.objectContaining({ id: "9", addressTypeId: 3, addressName: "", addressType: "Office", isPrimary: true }),
+      expect.objectContaining({ id: "9", addressType: "Home", lane: "Karve Road", city: "Pune", isPrimary: true }),
+      expect.objectContaining({ id: expect.stringMatching(/^address_/), addressTypeId: 3, addressType: "Office", city: "Mumbai", isPrimary: false }),
     ]);
+  });
+
+  test("editing and switching to a type that has an address opens and updates that address", () => {
+    const onChange = jest.fn();
+    render(<Harness onChange={onChange} initial={[
+      { id: "9", addressTypeId: 1, addressType: "Home", city: "Pune", isPrimary: true },
+      { id: "10", addressTypeId: 4, addressName: "Farm house", addressType: "Farm house", city: "Nashik", isPrimary: false },
+    ]} />);
+    fireEvent.click(within(cardFor("Home")).getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+    expect(field("Address name").value).toBe("Farm house");
+    expect(field("City *").value).toBe("Nashik");
+    fireEvent.change(field("City *"), { target: { value: "Satara" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Home" }));
+    expect(field("City *").value).toBe("Pune");
+    fireEvent.click(screen.getByRole("radio", { name: "Other" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save 2 addresses" }));
+    expect(onChange.mock.calls.at(-1)[0].map((a) => [a.id, a.addressType, a.city, a.isPrimary]))
+      .toEqual([["9", "Home", "Pune", true], ["10", "Farm house", "Satara", false]]);
   });
 
   test("an address cannot be added while the address types are missing", () => {
@@ -117,24 +193,46 @@ describe("AddressPanel", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  test("removing the primary address makes the next one primary", () => {
-    const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(true);
-    const onChange = jest.fn();
-    render(
-      <Harness
-        onChange={onChange}
-        initial={[
-          { id: "a1", addressType: "Home", city: "Pune", isPrimary: true },
-          { id: "a2", addressType: "Office", city: "Mumbai", isPrimary: false },
-        ]}
-      />,
-    );
-    const homeCard = cardFor("Home");
-    fireEvent.click(within(homeCard).getByRole("button", { name: "Remove" }));
-    expect(onChange.mock.calls.at(-1)[0]).toEqual([
-      expect.objectContaining({ id: "a2", isPrimary: true }),
-    ]);
-    confirmSpy.mockRestore();
+  describe("removing", () => {
+    const two = [
+      { id: "1", addressType: "Home", city: "Pune", isPrimary: true },
+      { id: "2", addressType: "Office", city: "Mumbai", isPrimary: false },
+    ];
+    const removeHome = () => {
+      fireEvent.click(within(cardFor("Home")).getByRole("button", { name: "Remove" }));
+      expect(screen.getByText(/Remove the "Home" address\?/)).toHaveTextContent('"Office" will become the primary address.');
+    };
+
+    test("asks in the CRM message box, not the browser's; Keep changes nothing", () => {
+      const browserBox = jest.spyOn(window, "confirm");
+      const onChange = jest.fn();
+      render(<Harness onChange={onChange} initial={two} />);
+      removeHome();
+      fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+      expect(screen.queryByText(/Remove the "Home" address/)).not.toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+      expect(browserBox).not.toHaveBeenCalled();
+      browserBox.mockRestore();
+    });
+
+    test("only marks the address on the form; Undo brings it back as primary", () => {
+      const saveNow = jest.fn();
+      const Form = () => {
+        const [addresses, setAddresses] = useState(two);
+        return <AddressPanel savesAtOnce addresses={addresses} addressTypes={addressTypes} setAddresses={saveNow} setAddressesOnForm={setAddresses} />;
+      };
+      render(<Form />);
+      removeHome();
+      fireEvent.click(screen.getAllByRole("button", { name: "Remove" }).at(-1));
+      expect(cardFor("Home")).toBeUndefined();
+      expect(within(cardFor("Office")).getByText("Primary")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Home will be removed when you click Update Contact.");
+      fireEvent.click(screen.getByRole("button", { name: "Undo removing Home" }));
+      expect(within(cardFor("Home")).getByText("Primary")).toBeInTheDocument();
+      expect(within(cardFor("Office")).queryByText("Primary")).not.toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(saveNow).not.toHaveBeenCalled();
+    });
   });
 
   test("add address opens in a popup that Esc closes without saving", () => {

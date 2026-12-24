@@ -966,22 +966,13 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   // );
   const selectedCountryCode = leadObj.mobileCountryCode || '';
 
-  // Release V8 (2026-12-23): "Lead created by" and "Current owner" at the top of the form, from the open
-  // enquiry's own table (Holiday / Visa / Air Ticket / Car: CreatedBy_UserID and Assignee_UserID).
-  // A new enquiry (not saved yet) shows the logged-in user for both.
-  const openEnquiry = (() => {
-    switch ((selectedLeadName || '').toLowerCase()) {
-      case 'visa': return visadObj;
-      case 'air ticketing': return airTicketingdObj;
-      case 'car rentals': return carLeaddObj;
-      case 'holiday': return holidayLeadObj;
-      default: return null;
-    }
-  })();
+  // Release V8 (2026-12-23): "Lead created by" and "Current owner" at the top of the form.
+  // 2026-12-24: a saved lead always shows what the server sent for that enquiry (CreatedBy_UserID and
+  // Assignee_UserID of its own table), never the logged-in user; only a new lead shows the logged-in user.
   const myUserId = sessionUser?.user?.userId || '';
-  const isSavedEnquiry = Number(openEnquiry?.id) > 0;
-  const enquiryCreatorId = (isSavedEnquiry ? openEnquiry?.createdBy_UserID : myUserId) || '';
-  const enquiryOwnerId = (isSavedEnquiry ? (openEnquiry?.assigneeTo_UserID || openEnquiry?.assignee_UserID) : myUserId) || '';
+  const openedEnquiry = lead?.category;
+  const enquiryCreatorId = (isUpdateMode ? (openedEnquiry?.createdBy_UserID || lead?.leadCreatedBy) : myUserId) || '';
+  const enquiryOwnerId = (isUpdateMode ? (openedEnquiry?.assignee_UserID || lead?.leadAssignedTo) : myUserId) || '';
   const [userNames, setUserNames] = useState({}); // login ID -> "First Last"
   const requestedNamesRef = useRef(new Set()); // IDs already asked for (not cancelled when the form reloads)
   useEffect(() => {

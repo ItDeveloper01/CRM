@@ -2,6 +2,8 @@ import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import PersonalDetailsTab from "./PersonalDetailsTab";
 
+jest.mock("intl-tel-input/i18n", () => ({ bg: {} }), { virtual: true }); // ES module that jest cannot load
+
 describe("PersonalDetailsTab required-field errors", () => {
   test("shows each required field error below its red-bordered input", () => {
     const errors = {

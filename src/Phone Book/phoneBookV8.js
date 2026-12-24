@@ -14,6 +14,34 @@ const hasAny = (address, fields) => fields.some((field) => text(address?.[field]
 const isSavedId = (id) => /^\d+$/.test(String(id ?? ""));
 
 export const addressHasContent = (address) => hasAny(address, ADDRESS_CONTENT_FIELDS);
+
+// Release V8: an address the user removed stays on the form with removed: true until the contact is saved
+// (Undo clears the mark). These are the addresses that remain; when the primary one is marked, the first of
+// the others is the primary.
+export const withoutRemovedAddresses = (addresses) => {
+  const left = (addresses || []).filter((address) => !address.removed);
+  return !left.length || left.some((address) => address.isPrimary)
+    ? left
+    : left.map((address, index) => ({ ...address, isPrimary: index === 0 }));
+};
+// Saving another address at once must not remove the marked ones early: they are sent like the others.
+// A marked address that is not in the CRM has nothing to keep there, so it only stays on the form.
+export const splitAddressesToSaveNow = (addresses) => {
+  const isOnlyOnForm = (address) => address.removed && !isSavedId(address.id);
+  return {
+    toSave: (addresses || []).filter((address) => !isOnlyOnForm(address)),
+    onlyOnForm: (addresses || []).filter(isOnlyOnForm).map((address) => ({ ...address, isPrimary: false })),
+  };
+};
+
+// Release V8: does the contact form differ from what it was before the first change? Changing something back
+// is no change; blank, null and unticked count as the same. City / Area and the two address copies follow
+// the addresses, so only the addresses themselves are compared.
+const formForCompare = ({ city, area, primaryAddress, officeAddress, addresses, ...rest }) =>
+  JSON.stringify({ ...rest, addresses: (addresses || []).filter(addressHasContent) }, (key, value) =>
+    value === "" || value === null || value === false ? undefined : value);
+export const isContactFormChanged = (before, now) =>
+  Boolean(before) && before !== now && formForCompare(before) !== formForCompare(now);
 export const isOtherAddressType = (type) => type?.code === OTHER_TYPE_CODE;
 
 // -> { type, addressTypeId, addressName }; a label that is not in the master becomes Other + that name

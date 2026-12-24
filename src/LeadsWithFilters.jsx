@@ -8435,6 +8435,19 @@ Are you sure you want to continue with the transfer?`;
     );
   };
 
+  // Release V8 · Reopen before transfer (2026-12-24)
+  // Called by LeadTransferModal for leads it reopened but could not transfer.
+  const handleReopenedNotTransferred = (entries, { silent = false } = {}) => {
+    const keys = entries.map((entry) => entry.selectionKey);
+    setReopenedLeadIds((prev) => [...new Set([...prev, ...keys])]);
+    setSelectedLeadIds([]);
+    if (silent) return;
+    showMessage(
+      `${keys.length} Lead${keys.length > 1 ? "s were" : " was"} reopened but not transferred. Refresh the list to see ${keys.length > 1 ? "them" : "it"} as Open.`,
+      MESSAGE_TYPES.WARNING
+    );
+  };
+
   const handleBulkReopenClick = () => {
     if (!SHOW_REOPEN_OPTIONS || !selectedLeadIds.length) return;
 
@@ -11411,6 +11424,11 @@ Are you sure you want to continue with the transfer?`;
         selectedLeadItems={selectedTransferLeadEntries}
 
         selectedLeads={selectedTransferLeadEntries}
+
+        // Release V8 · Reopen before transfer: same rule as the Reopen button.
+        canReopenLead={isLeadReopenable}
+
+        onReopenedOnly={handleReopenedNotTransferred}
 
       />
 
