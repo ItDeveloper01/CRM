@@ -13,6 +13,16 @@ const sameText = (a, b) => text(a).toLowerCase() === text(b).toLowerCase();
 const hasAny = (address, fields) => fields.some((field) => text(address?.[field]));
 const isSavedId = (id) => /^\d+$/.test(String(id ?? ""));
 
+// The wedding anniversary is asked and kept only for a married contact (names from the marital status master)
+export const isMarriedStatus = (statuses, id) => {
+  const item = (statuses || []).find((m) => String(m.id ?? m.Id) === String(id ?? ""));
+  const name = String(item?.maritalStatusName ?? item?.MaritalStatusName ?? "");
+  return /married/i.test(name) && !/un\s*married|never/i.test(name);
+};
+// While the list is not loaded nobody can be judged, so the date is kept
+export const anniversaryToSave = (statuses, form) =>
+  !statuses?.length || isMarriedStatus(statuses, form.maritalStatus) ? form.anniversaryDate || "" : "";
+
 export const addressHasContent = (address) => hasAny(address, ADDRESS_CONTENT_FIELDS);
 
 // Release V8: an address the user removed stays on the form with removed: true until the contact is saved

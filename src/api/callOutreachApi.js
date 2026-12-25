@@ -31,7 +31,8 @@ async function request(path, token, signal, body) {
       body?.detail ||
       body?.title ||
       (typeof body === "string" ? body : "") ||
-      text ||
+      // A server error's raw text (stack trace) is for the API log, not for the screen
+      (response.status >= 500 ? "Something went wrong on the server. Please try again, or tell IT if it keeps happening." : text) ||
       (response.status === 403
         ? "You do not have access to Call Outreach."
         : `Call Outreach request failed (${response.status}).`);

@@ -20,6 +20,7 @@ import {
   EMPTY_TEAM_FILTERS,
   LEADS_MADE_OPTIONS,
   MAX_BATCH_SIZE,
+  MAX_NOTE_LENGTH,
   MIN_BATCH_SIZE,
   buildTeamTree,
   countLabel,
@@ -719,9 +720,9 @@ export default function AssignDialog({ token, contactCount, target, subtitle, on
                   <label className="co-field co-field-note">
                     <span>
                       Note for the caller (optional)
-                      <span className="co-note-count">{note.length}/500</span>
+                      <span className="co-note-count">{note.length}/{MAX_NOTE_LENGTH}</span>
                     </span>
-                    <textarea value={note} maxLength={500} rows={3}
+                    <textarea value={note} maxLength={MAX_NOTE_LENGTH} rows={3}
                       placeholder="e.g. Summer 2027 early-bird offers: mention the Europe group tour and the 10% discount till 31 Jan"
                       onChange={(event) => setNote(event.target.value)} />
                   </label>

@@ -1,13 +1,15 @@
-import React, { useEffect } from "react";
+import React from "react";
 import { Bell } from "lucide-react";
 import config from "./config";
 import axios from "axios";
 import { useGetSessionUser } from "./SessionContext";
-import { Eye } from "lucide-react";
-import { useState } from "react";
+import { Eye, Pencil } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import UpdateLeadsModal from "./UpdateLeadsModal";
-import { getEmptyLeadObj } from "./Model/LeadModel";
+// Release V8 · Custom reminders: the user's own reminders show here too
+import { useCanManageReminders, useDueReminders } from "./Reminders/useDueReminders";
+import { completeMyCustomReminder, openMyReminders, openReminderLead, snoozeMyCustomReminder } from "./Reminders/customReminderApi";
+import { useMessageBox } from "./Notification";
+import { MESSAGE_TYPES } from "./Constants";
 
 
 // =========================
@@ -130,39 +132,25 @@ import { getEmptyLeadObj } from "./Model/LeadModel";
 
 
 function ReminderPanel() {
-  const [reminders, setReminders] = useState([]);
+  const { reminders, setReminders } = useDueReminders(); // Release V8: generated + custom reminders
+  const canManage = useCanManageReminders();
+  const { showMessage } = useMessageBox();
   const { user: sessionUser } = useGetSessionUser();
   const navigate = useNavigate();
 
 
-  const getRemindersAPI = config.apiUrl + "/Reminders/GetReminders";
   const snoozeReminderAPI = config.apiUrl + "/Reminders/Snooze";
   const acknowledgeReminderAPI = config.apiUrl + "/Reminders/Acknowledge";
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [viewMode, setViewMode] = useState("edit"); // "view" or "edit"
-   const [selectedLead, setSelectedLead] = useState(getEmptyLeadObj());
-   const [viewAllLeads, setViewAllLeads] = useState(false); // to check if coming from reminder panel or not
-   const [isGenerateNewLeadAllowed, setIsGenerateNewLeadAllowed] = useState(false); // to check if generate new lead button should be shown in modal or not
-  
-  // =========================
-  // FETCH REMINDERS
-  // =========================
-  useEffect(() => {
-    const fetchReminders = async () => {
-      try {
-        const res = await axios.get(getRemindersAPI, {
-          params: { userID: sessionUser?.user?.id }
-        });
-        setReminders(res.data || []);
-        console.log("Fetched Reminders", res.data);
-      } catch (err) {
-        console.error("Error fetching reminders", err);
-      }
-    };
+  // Release V8 · Custom reminders: Snooze / OK of the user's own reminder, then the list reloads by itself
+  const changeCustomReminder = async (change, dto) => {
+    try {
+      await change(dto.customId, sessionUser?.token);
+    } catch (error) {
+      showMessage(error.message, MESSAGE_TYPES.ERROR);
+    }
+  };
 
-    if (sessionUser?.user?.id) fetchReminders();
-  }, [sessionUser]);
 
   // =========================
   // GROUP BY EVENT TYPE
@@ -177,65 +165,11 @@ function ReminderPanel() {
   // =========================
   // ACTION PLACEHOLDERS
   // =========================
-  const onViewDetails = async (dto) => {
-    debugger;
-    console.log("VIEW DETAILS DTO →", dto);
-
-    
-
-    if(dto.vertical?.toLowerCase() === "personal") {
-      setViewAllLeads(true);
-      console.log("Rmeinder Vertical is Personal, setting viewAllLeads to true");
-    }
-    else
-    {
-      setViewAllLeads(false);
-       console.log("Rmeinder Vertical is not Personal, setting viewAllLeads to false");
-    }
-    var res= await  fetchLeadDetails(dto); // fetch lead details using entityId (assuming it's a lead reminder)
-
-
-    const leadData = res;
-    setSelectedLead(leadData);
-
-     console.log("Lead data fetched for edit:", leadData);
-
-     if(leadData.categoryStatus==1)
-      setViewMode("edit");
-     else
-       setViewMode("view");
-             
-    setModalOpen(true);
-
-    console.log("View mode set to:", viewMode);
-   
-    //navigate('/LeadsGeneration', {state: {reminderDTO: res,mode: "edit",fromReminder: true  }});
-
-    // Navigate using entityType + entityId
-  };
-
-
-  const fetchLeadDetails = async (ReminderDTO) => {
-    try {
-      const response = await axios.post(
-  config.apiUrl + '/TempLead/GetReminderLead',
-  ReminderDTO, // 👈 body only
-  {
-    headers: {
-      Authorization: `Bearer ${sessionUser.token}`
-    }
-  }
-);
-      console.log("Lead details fetched successfully", response.data);
-       return response.data; // return lead details to be used in the details page
-      // You can set this data in state if needed for the details page
-    } catch (error) {
-      console.error("Error fetching lead details:", error);
-    }
-  };
+  const onViewDetails = (dto) => openReminderLead(dto); // Release V8: the window is in Reminders/ReminderLeadWindow.jsx
 
   const onSnooze = async (dto) => {
     console.log("SNOOZE DTO →", dto);
+    if (dto.isCustom) return changeCustomReminder(snoozeMyCustomReminder, dto);
     // POST /Reminders/Snooze
    
  const setRemindersStatus = async () => {
@@ -265,6 +199,7 @@ function ReminderPanel() {
   Object.values(grouped).some(list => list.length > 0);
   const onAcknowledge = async (dto) => {
     console.log("ACKNOWLEDGE DTO →", dto);
+    if (dto.isCustom) return changeCustomReminder(completeMyCustomReminder, dto);
    
 
      const setRemindersStatus = async () => {
@@ -283,7 +218,9 @@ function ReminderPanel() {
      debugger;
   };
 
-  if (!hasReminders) {
+  // Release V8: stay while a lead opened from here is on screen, even if its last reminder was just deleted
+  // and always for users who may add reminders, so "View all" can be reached on every page
+  if (!hasReminders && !canManage) {
   return null; // 🔹 render nothing
      }
 
@@ -292,11 +229,18 @@ function ReminderPanel() {
       <div className="reminder-wrapper">
         {/* HEADER */}
         <div className="header">
-          <Bell size={16} />
-          <span>REMINDERS</span>
+          {/* Release V8: the bell rings gently, only while something is due */}
+          <Bell size={16} className={hasReminders ? "rem-bell-soft" : ""} aria-hidden="true" />
+          <span>REMINDERS{hasReminders ? ` (${reminders.length})` : ""}</span>
+          {canManage && (
+            <button type="button" className="manage-btn" onClick={() => openMyReminders()} title="See all my reminders and add new ones">
+              View all
+            </button>
+          )}
         </div>
 
         {/* CONTENT */}
+        {hasReminders && (
         <div className="content">
           <div className="marquee">
 
@@ -309,8 +253,9 @@ function ReminderPanel() {
                 {grouped[group].map(r => (
                   <div
                     key={r.id}
-                    className={`reminder-card ${r.offsetDays <= 1 ? "urgent" : ""}`}
+                    className={`reminder-card ${r.offsetDays <= 1 ? "urgent" : ""} ${r.isToday ? "today" : ""}`}
                   >
+                    {r.isOverdue && <span className="overdue-label">Overdue</span>}
                     {/* NAME */}
                     <div className="name">
                       <span className="fname">{r.fName}</span>
@@ -325,6 +270,7 @@ function ReminderPanel() {
 
                     {/* ACTIONS */}
                     <div className="actions">
+                      {!(r.isCustom && !r.leadId) && (
                       <button
                         className="icon-btn"
                         onClick={() => onViewDetails(r)}
@@ -332,6 +278,17 @@ function ReminderPanel() {
                       >
                         <Eye size={14} />
                       </button>
+                      )}
+
+                      {r.isCustom && canManage && (
+                      <button
+                        className="icon-btn"
+                        onClick={() => openMyReminders(r.customId)}
+                        title="Edit reminder"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      )}
 
                       <button
                         className="btn snooze"
@@ -354,6 +311,7 @@ function ReminderPanel() {
 
           </div>
         </div>
+        )}
       </div>
 
       {/* =========================
@@ -400,6 +358,24 @@ function ReminderPanel() {
           font-size: 13px;
           color: #dc2626;
           border-bottom: 1px solid #eee;
+        }
+
+        .manage-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          margin-left: auto;
+          padding: 5px 8px;
+          border: 1px solid #d1d5db;
+          border-radius: 6px;
+          background: #fff;
+          color: #374151;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .manage-btn:hover {
+          background: #f3f4f6;
         }
 
         /* ------------------------
@@ -449,19 +425,38 @@ function ReminderPanel() {
            CARD (COMPACT)
         -------------------------*/
         .reminder-card {
-          background: #f9fafb;
-          border-left: 3px solid #6366f1;
-          border-radius: 8px;
-          padding: 8px;
-          margin-bottom: 6px;
+          background: #f8f9fe;
+          border: 1px solid #d9def0;
+          border-left: 3px solid #8d9be0;
+          border-radius: 9px;
+          box-shadow: 0 1px 3px rgba(30,41,80,0.08);
+          padding: 8px 9px;
+          margin-bottom: 7px;
           display: flex;
           flex-direction: column;
           gap: 4px;
         }
 
         .reminder-card.urgent {
-          background: #fff1f2;
-          border-left-color: #dc2626;
+          background: #fff0f2;
+          border-color: #f3bfc6;
+          border-left-color: #dc5566;
+        }
+
+        .overdue-label {
+          align-self: flex-start;
+          padding: 0 7px;
+          border-radius: 999px;
+          background: #c93a4c;
+          color: #fff;
+          font-size: 10.5px;
+          font-weight: 600;
+        }
+
+        .reminder-card.today {
+          background: #ebfaf7;
+          border-color: #a5dcd4;
+          border-left-color: #14a596;
         }
 
         .name {
@@ -469,18 +464,25 @@ function ReminderPanel() {
         }
 
         .fname {
-          font-size: 13px;
+          font-size: 12.5px;
           font-weight: 600;
+          color: #1f2937;
         }
 
         .lname {
-          font-size: 12px;
+          font-size: 12.5px;
           color: #555;
         }
 
         .message {
           font-size: 12px;
-          color: #333;
+          color: #374151;
+          overflow-wrap: anywhere;
+        }
+
+        .phoneNo {
+          font-size: 11.5px;
+          color: #6b7280;
         }
 
         /* ------------------------
@@ -495,41 +497,32 @@ function ReminderPanel() {
         .icon-btn {
           background: none;
           border: none;
+          color: #6b7280;
           cursor: pointer;
-          padding: 3px;
+          padding: 4px;
         }
 
         .btn {
           flex: 1;
-          border-radius: 5px;
+          border-radius: 999px;
           padding: 3px 0;
           font-size: 11px;
-          border: none;
+          border: 1px solid transparent;
           cursor: pointer;
         }
 
         .btn.snooze {
-          background: #fef3c7;
-          color: #92400e;
+          background: #fdf1cf;
+          border-color: #ecd08c;
+          color: #7a4f0e;
         }
 
         .btn.ok {
-          background: #dcfce7;
-          color: #166534;
+          background: #dcf5e4;
+          border-color: #a5d9b7;
+          color: #1d6239;
         }
       `}</style>
-      <div>
-       <UpdateLeadsModal
-              parent={'Reminder Panel'}
-              isOpen={modalOpen}
-              onClose={() => setModalOpen(false)}
-              lead={selectedLead}
-              // readOnly={readOnly}
-              mode={viewMode}              // you can write {mode} alson at view place
-              viewAllLeads={viewAllLeads}
-              isGenerateNewLeadAllowed={isGenerateNewLeadAllowed}
-            />
-            </div>
     </div>
     
   );

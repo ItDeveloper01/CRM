@@ -278,6 +278,50 @@ import config from "../../config";
 import axios from "axios";
 import { useGetSessionUser } from "./../../SessionContext";
 import { Trash2, Eraser } from "lucide-react";
+import DOMPurify from "dompurify";
+
+const sanitizeRichTextHtml = (html) =>
+  typeof html === "string"
+    ? DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
+    : "";
+
+const handleRichTextPaste = (event, editorRef) => {
+  const editor = editorRef.current;
+  const transfer = event.clipboardData || event.dataTransfer;
+  const html = transfer?.getData("text/html");
+
+  if (!editor || !html) return;
+
+  event.preventDefault();
+
+  if (event.type === "drop") {
+    let range =
+      typeof document.caretRangeFromPoint === "function"
+        ? document.caretRangeFromPoint(event.clientX, event.clientY)
+        : null;
+
+    if (!range && typeof document.caretPositionFromPoint === "function") {
+      const position = document.caretPositionFromPoint(
+        event.clientX,
+        event.clientY
+      );
+
+      if (position) {
+        range = document.createRange();
+        range.setStart(position.offsetNode, position.offset);
+        range.collapse(true);
+      }
+    }
+
+    if (range && editor.contains(range.commonAncestorContainer)) {
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+  }
+
+  document.execCommand("insertHTML", false, sanitizeRichTextHtml(html));
+};
 
 const CalendarIcon = ({ size = 14, color = "#2563eb" }) => (
   <svg
@@ -682,14 +726,18 @@ const RichTextEditor = ({ value, onChange, disabled = false, onExpand }) => {
   useEffect(() => {
     if (!editorRef.current) return;
 
-    const incomingValue = value || "";
+    const incomingValue = sanitizeRichTextHtml(value);
 
     // Only update DOM if it is actually different.
     // This prevents the cursor from jumping while typing.
     if (editorRef.current.innerHTML !== incomingValue) {
       editorRef.current.innerHTML = incomingValue;
     }
-  }, [value]);
+
+    if (typeof value === "string" && value !== incomingValue) {
+      onChange(incomingValue);
+    }
+  }, [onChange, value]);
 
   // --------------------------------------------------------
   // HANDLE TYPING
@@ -698,7 +746,11 @@ const RichTextEditor = ({ value, onChange, disabled = false, onExpand }) => {
   const handleInput = () => {
     if (!editorRef.current) return;
 
-    onChange(editorRef.current.innerHTML);
+    const sanitizedValue = sanitizeRichTextHtml(editorRef.current.innerHTML);
+    if (editorRef.current.innerHTML !== sanitizedValue) {
+      editorRef.current.innerHTML = sanitizedValue;
+    }
+    onChange(sanitizedValue);
   };
 
   // --------------------------------------------------------
@@ -735,6 +787,8 @@ console.log("Text Content :",editorRef.current.textContent);
           contentEditable={!disabled}
           suppressContentEditableWarning
           onInput={handleInput}
+          onPaste={(event) => handleRichTextPaste(event, editorRef)}
+          onDrop={(event) => handleRichTextPaste(event, editorRef)}
           className={`
                         min-h-[110px]
                         max-h-[220px]
@@ -838,12 +892,16 @@ const FullScreenNotesEditor = ({ value, onChange, onClose }) => {
   useEffect(() => {
     if (!editorRef.current) return;
 
-    const incomingValue = value || "";
+    const incomingValue = sanitizeRichTextHtml(value);
 
     if (editorRef.current.innerHTML !== incomingValue) {
       editorRef.current.innerHTML = incomingValue;
     }
-  }, [value]);
+
+    if (typeof value === "string" && value !== incomingValue) {
+      onChange(incomingValue);
+    }
+  }, [onChange, value]);
 
   // --------------------------------------------------------
   // HANDLE TYPING
@@ -852,7 +910,11 @@ const FullScreenNotesEditor = ({ value, onChange, onClose }) => {
   const handleInput = () => {
     if (!editorRef.current) return;
 
-    onChange(editorRef.current.innerHTML);
+    const sanitizedValue = sanitizeRichTextHtml(editorRef.current.innerHTML);
+    if (editorRef.current.innerHTML !== sanitizedValue) {
+      editorRef.current.innerHTML = sanitizedValue;
+    }
+    onChange(sanitizedValue);
   };
 
   // --------------------------------------------------------
@@ -869,7 +931,7 @@ const FullScreenNotesEditor = ({ value, onChange, onClose }) => {
     editorRef.current.focus();
 
     // Immediately save formatting change.
-    onChange(editorRef.current.innerHTML);
+    onChange(sanitizeRichTextHtml(editorRef.current.innerHTML));
   };
 
   // --------------------------------------------------------
@@ -1334,6 +1396,8 @@ const FullScreenNotesEditor = ({ value, onChange, onClose }) => {
             contentEditable
             suppressContentEditableWarning
             onInput={handleInput}
+            onPaste={(event) => handleRichTextPaste(event, editorRef)}
+            onDrop={(event) => handleRichTextPaste(event, editorRef)}
             className="
                             h-full
                             w-full

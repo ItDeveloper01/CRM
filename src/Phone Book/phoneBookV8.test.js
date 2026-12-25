@@ -1,7 +1,14 @@
 // V8 2026-12-17: VIP / VVIP filter and the address list sent to / read from the API
 import {
-  buildAddressesPayload, hasUnsavedAddressDetails, mapAddressesFromApi, matchesCategoryFilter, mergeBrowserAddresses,
+  anniversaryToSave, buildAddressesPayload, hasUnsavedAddressDetails, mapAddressesFromApi, matchesCategoryFilter, mergeBrowserAddresses,
 } from "./phoneBookV8";
+
+test("the anniversary is saved only for a married contact, and never lost while the list is not loaded", () => {
+  const statuses = [{ id: 1, maritalStatusName: "Single" }, { id: 2, maritalStatusName: "Married" }, { id: 3, maritalStatusName: "Unmarried" }];
+  const form = (maritalStatus) => ({ maritalStatus, anniversaryDate: "2015-03-01" });
+  expect([2, "2", 1, 3, ""].map((id) => anniversaryToSave(statuses, form(id)))).toEqual(["2015-03-01", "2015-03-01", "", "", ""]);
+  expect(anniversaryToSave([], form(2))).toBe("2015-03-01");
+});
 
 const types = [
   { addressTypeId: 1, code: "HOME", name: "Home" },

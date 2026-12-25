@@ -43,6 +43,7 @@ import { ConsoleLogger } from '@microsoft/signalr/dist/esm/Utils';
 import { LoadingOverlay } from "./LeadsSharedTable";
 import { MessageType } from '@microsoft/signalr';
 import WhatsAppButton from './WhatsApp/WhatsAppButton'; // Release V8 · WhatsApp
+import LeadReminderButton from './Reminders/LeadReminderButton'; // Release V8 · Custom reminders
 console.log("LeadHolidays =", LeadHolidays);
 
 
@@ -167,6 +168,7 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
   const getMobileCountryCodeListMasterEndPoint = config.apiUrl + '/MasterData/GetCountryList?fields=id,countryName,countryCode,mobileCode';
   const [reminderProcessed, setReminderProcessed] = useState(true);// to track if reminder data has been processed to avoid infinite loop when coming from reminder with duplicate mobile no.
   const holidayRef = useRef(null);
+  const reminderRef = useRef(null); // Release V8 · Custom reminders: holds a new lead's reminders until it is saved
 
   const [isScreenLocked, setIsScreenLocked] = useState(false);
   const [isCheckingMobile, setIsCheckingMobile] = useState(false);
@@ -360,7 +362,7 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
     console.log("2. Mapped lead:", newLead?.mobileCountryCode);
     console.log("Mapped Lead Data : ", newLead);
     newLead.mobileCountryCode = incomingLead.mobileCountryCode || '+91';
-    console.log("IN mppping the incoming lead.:", incomingLead.category.$type?.toLowerCase());
+    console.log("IN mppping the incoming lead.:", incomingLead.category?.$type?.toLowerCase()); // no category: opened from a birthday reminder
     if (incomingLead.category) {
       switch (incomingLead.category.$type?.toLowerCase()) {
         case "visa": {
@@ -1783,10 +1785,16 @@ const fetchLeadCategoriesByUserId = async (headers) => {
         debugger;
         await axios.post(generateLEadAPI, deepCopy, {
           headers: { "Content-Type": "application/json", ...(sessionUser?.token ? { Authorization: `Bearer ${sessionUser.token}` } : {}) }
-        }).then((response) => {
+        }).then(async (response) => {
           console.log("Lead created successfully:", response.data);
+          // Release V8 · Custom reminders: now the lead has an ID (never throws: the lead itself is saved)
+          const reminderProblem = await reminderRef.current?.saveHeldReminders(response.data?.leadID);
            setIsDashboardLoading(false);
-          showMessage("Lead saved successfully.", MESSAGE_TYPES.INFO);
+          if (reminderProblem) {
+            showMessage(`Lead saved, but its reminders were not: ${reminderProblem} Please open the lead and add them again.`, MESSAGE_TYPES.WARNING);
+          } else {
+            showMessage("Lead saved successfully.", MESSAGE_TYPES.INFO);
+          }
           navigate(afterSaveRoute); // Navigate after operation (Call Outreach: back to My calls)
         }).catch(async (error) => {
           console.error("Error saving lead:", error);
@@ -1817,7 +1825,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   };
   return (
 
-    <div className={`${fullWidth ? "w-full" : "w-3/4 mx-auto"} p-6 bg-white shadow-lg rounded-xl`}>
+    <div className={`${fullWidth ? "w-full" : "w-3/4 mx-auto"} p-6 pb-20 bg-white shadow-lg rounded-xl`}>
       {/* <fieldset disabled={readOnly}> */}
 
      <LoadingOverlay visible={isDashboardLoading}/>
@@ -2565,6 +2573,9 @@ const fetchLeadCategoriesByUserId = async (headers) => {
       )}
 
       {/* </fieldset> */}
+      {/* Release V8 · Custom reminders: floating button, always on screen */}
+      <LeadReminderButton ref={reminderRef} leadId={leadObj.leadID} token={sessionUser?.token}
+        enquiryCategoryId={isUpdateMode ? lead?.fK_LeadCategoryID : null} enquiryId={isUpdateMode ? lead?.categoryId : null} />
       {isScreenLocked && (
         <div
           className="fixed inset-0 z-[9999] cursor-wait bg-black/5"
