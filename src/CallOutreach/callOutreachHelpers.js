@@ -79,6 +79,8 @@ export const ASSIGNED_OPTIONS = [
 
 /** Same limit as the API (CallOutreachService.MaxContactsPerAssign). */
 export const MAX_CONTACTS_PER_ASSIGN = 5000;
+// Longest note for the callers; the API checks the same limit (CallOutreachShareModes.MaxNoteLength)
+export const MAX_NOTE_LENGTH = 200;
 
 /** Quick picks for the batch size; any other number from 1 to 100 can be typed. */
 export const BATCH_SIZES = [2, 3, 5, 10, 15, 20];

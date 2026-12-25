@@ -5,6 +5,7 @@ import PersonalDetailsTab from "./components/PersonalDetailsTab";
 import {
   buildAddressesPayload, hasUnsavedAddressDetails, isBrowserAddress, mapAddressesFromApi,
   matchesCategoryFilter, isContactFormChanged, mergeBrowserAddresses, splitAddressesToSaveNow, withoutRemovedAddresses,
+  anniversaryToSave,
 } from "./phoneBookV8"; // V8 2026-12-17
 import ContactMethodsTab from "./components/ContactMethodsTab";
 import EnquiriesTab from "./components/EnquiriesTab"; // Release V8
@@ -2150,6 +2151,7 @@ export default function PhoneBookRevamp({
       addresses,
       primaryAddress,
       officeAddress,
+      anniversaryDate: anniversaryToSave(maritalStatus, form),
     };
     beginWait(editingId ? "Updating lead..." : "Saving lead...");
     try {

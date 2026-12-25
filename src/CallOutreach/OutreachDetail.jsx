@@ -12,6 +12,7 @@ import { addStaffToBatch, updateBatchCallByAndNote, getCallOutreachTeam, getCont
 import { useMessageBox } from "../Notification";
 import { MESSAGE_TYPES } from "../Constants";
 import useConfirmBox from "./useConfirmBox";
+import { MAX_NOTE_LENGTH } from "./callOutreachHelpers";
 import { REPORT_ROUTE, batchEndedLines, batchStatus, previewShare, conversion, isoDay, shareModeText, shortDay, takeBackAllText } from "./callOutreachWork";
 import "./CallOutreach.css";
 import WaitOverlay from "./WaitOverlay";
@@ -134,7 +135,7 @@ function EditBatchDialog({ batch, token, onDone, onClose }) {
   const [error, setError] = useState("");
 
   const problem = name.trim().length > 100 ? "The batch name can be at most 100 characters."
-    : note.trim().length > 500 ? "The note can be at most 500 characters."
+    : note.trim().length > MAX_NOTE_LENGTH ? `The note can be at most ${MAX_NOTE_LENGTH} characters.`
       : callBy && callBy !== currentCallBy && callBy < today ? "'Call by' cannot be in the past." : "";
 
   const save = async () => {
@@ -182,9 +183,9 @@ function EditBatchDialog({ batch, token, onDone, onClose }) {
           </label>
           <label className="co-field">
             <span>Note for the callers <span className="co-sub">(what to say)</span></span>
-            <textarea rows={5} value={note} maxLength={500} placeholder="For example: offer the Kashmir summer package, 10% off till 31 Jan."
+            <textarea rows={3} value={note} maxLength={MAX_NOTE_LENGTH} placeholder="For example: offer the Kashmir summer package, 10% off till 31 Jan."
               onChange={(event) => { setNote(event.target.value); setError(""); }} />
-            <span className="co-sub co-char-count">{note.trim().length} / 500</span>
+            <span className="co-sub co-char-count">{note.length} / {MAX_NOTE_LENGTH}</span>
           </label>
           {error ? <p className="co-field-error" role="alert">{error}</p> : null}
         </div>

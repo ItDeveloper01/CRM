@@ -1,0 +1,130 @@
+/* Release V8 · Custom reminders: floating button and panel of the lead form. Gold = reminders.
+   z-index: the button stays under the form's own windows (50); the app message box is drawn later at 50, so above both. */
+.lr-trigger {
+  position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 40; display: inline-flex; align-items: center; gap: 0.45rem;
+  min-height: 46px; padding: 0 1rem; border: 0; border-radius: 999px; background: linear-gradient(135deg, #fddc60, #f2ab2e); color: #451a03;
+  font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 0 0 3px #fff, 0 5px 16px rgb(150 85 15 / 45%);
+}
+.lr-trigger:hover { background: linear-gradient(135deg, #fbd040, #e39a1c); }
+.lr-count { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #b91c1c; color: #fff; font-size: 12px; text-align: center; }
+.lr-trigger:focus-visible, .lr-panel button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+
+.lr-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; display: flex; flex-direction: column; width: 370px; max-width: 100%;
+  border-left: 1px solid #e5e7eb; background: #fff; color: #374151; font-size: 14px; text-align: left;
+  box-shadow: -8px 0 28px rgb(0 0 0 / 18%); animation: lr-in 0.18s ease-out;
+}
+@keyframes lr-in { from { transform: translateX(100%); } }
+.lr-panel.is-closing { animation: lr-out 0.2s ease-in forwards; }
+@keyframes lr-out { to { transform: translateX(100%); box-shadow: none; } }
+.lr-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; background: linear-gradient(135deg, #fddc60, #f2ab2e); }
+.lr-head h3 { display: flex; align-items: center; gap: 0.45rem; margin: 0; color: #451a03; font-size: 17px; font-weight: 700; }
+.lr-head .lr-icon { color: inherit; }
+.lr-head { color: #451a03; }
+.lr-head .lr-icon:hover { background: rgb(255 255 255 / 35%); }
+.lr-icon {
+  display: grid; flex: 0 0 auto; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: #4b5563; cursor: pointer;
+}
+.lr-icon:hover { background: #f3f4f6; }
+.lr-delete:hover { background: #fef2f2; color: #dc2626; }
+
+.lr-form { display: grid; flex: 0 0 auto; gap: 0.7rem; padding: 0.9rem 1rem; }
+.lr-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; align-items: start; }
+.lr-form label { display: grid; gap: 0.25rem; min-width: 0; color: #4b5563; font-weight: 500; }
+.lr-form select, .lr-form input[type="date"], .lr-form input[type="text"], .lr-form textarea {
+  width: 100%; min-width: 0; min-height: 40px; padding: 0.45rem 0.6rem; border: 1px solid #d1d5db; border-radius: 8px;
+  background: #fff; color: #1f2937; font: inherit; font-weight: 400;
+}
+.lr-form textarea { resize: vertical; }
+.lr-form :is(select, input, textarea):focus { outline: 2px solid #60a5fa; outline-offset: 0; }
+.lr-form [aria-invalid="true"] { border-color: #ef4444; }
+.lr-error { color: #dc2626; font-size: 12px; font-weight: 400; }
+.lr-picker { display: grid; gap: 0.3rem; min-width: 0; }
+.lr-found { max-height: 230px; overflow-y: auto; border: 1px solid #d1d5db; border-radius: 8px; }
+.lr-found p { margin: 0; padding: 0.6rem; color: #6b7280; }
+.lr-found button { display: block; width: 100%; min-height: 38px; padding: 0.4rem 0.6rem; border: 0; background: none; color: #1f2937; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.lr-found .lr-found-lead { padding-left: 1.5rem; color: #1d4ed8; font-size: 13px; }
+.lr-found button:hover { background: #fffbeb; }
+.lr-found > div + div { border-top: 1px solid #f3f4f6; }
+.lr-picked { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.25rem 0.3rem 0.25rem 0.7rem; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: 600; }
+.lr-picked span { min-width: 0; overflow-wrap: anywhere; }
+.lr-note { margin: 0; padding: 0.4rem 0.6rem; border-radius: 8px; background: #eff6ff; color: #1e40af; font-size: 13px; }
+.lr-fixed { margin: 0; padding: 0.45rem 0.7rem; border: 1px dashed #e7cf9a; border-radius: 8px; background: #fffdf7; color: #374151; overflow-wrap: anywhere; }
+.lr-fixed small { display: block; color: #6b7280; font-size: 11.5px; }
+.lr-left { color: #6b7280; font-size: 11.5px; font-weight: 400; text-align: right; }
+.lr-on { margin: 0; align-self: end; color: #4b5563; font-size: 13px; }
+.lr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.lr-save, .lr-cancel { min-height: 38px; padding: 0 1.1rem; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+.lr-save { border: 1px solid #d08f22; background: #f4b13a; color: #451a03; }
+.lr-save:hover { background: #f8c65c; }
+.lr-cancel { border: 1px solid #d1d5db; background: #fff; color: #374151; }
+.lr-panel button:disabled { opacity: 0.55; cursor: not-allowed; }
+.lr-status { color: #15803d; font-size: 13px; }
+
+.lr-top { display: grid; flex: 0 0 auto; gap: 0.4rem; padding: 0.9rem 1rem; border-bottom: 1px solid #e5e7eb; }
+.lr-add {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 42px; border: 1px solid #d08f22; border-radius: 8px;
+  background: #f4b13a; color: #451a03; font: inherit; font-weight: 700; cursor: pointer;
+}
+.lr-add:hover { background: #f8c65c; }
+.lr-status:empty { display: none; }
+
+/* Opened from the sidebar: over the sidebar (40), under the app's windows and message box (50) */
+.lr-panel.is-standalone { z-index: 45; }
+
+/* Cards: a soft tint and a thin coloured edge; indigo = later, teal = today, rose = overdue */
+.lr-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0.7rem 0.8rem; overflow-y: auto; list-style: none; }
+.lr-list li { display: flex; align-items: flex-start; gap: 0; margin-bottom: 0.5rem; padding: 0.55rem 0.3rem 0.55rem 0.8rem; border: 1px solid #d9def0; border-left: 3px solid #8d9be0; border-radius: 10px; background: #f8f9fe; box-shadow: 0 1px 3px rgb(30 41 80 / 8%); font-size: 13px; }
+.lr-list li.is-today { border-color: #a5dcd4; border-left-color: #14a596; background: #ebfaf7; }
+.lr-list li.is-overdue { border-color: #f3bfc6; border-left-color: #dc5566; background: #fff0f2; }
+.lr-list .lr-icon { width: 32px; height: 32px; color: #5f6877; }
+.lr-list .lr-icon:hover { background: rgb(255 255 255 / 80%); }
+.lr-list .lr-delete:hover { color: #be3a4a; }
+.lr-when { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4rem; }
+.lr-when { color: #4b5563; font-size: 12px; font-weight: 500; }
+.lr-when b { padding: 0 8px; border-radius: 999px; background: #128577; color: #fff; font-size: 11.5px; font-weight: 600; }
+.is-overdue .lr-when b { background: #c93a4c; color: #fff; }
+.lr-list .lr-empty { padding: 1.2rem 0.4rem; border: 0; background: none; box-shadow: none; color: #6b7280; }
+.lr-row-main { flex: 1; min-width: 0; }
+.lr-row-top { display: flex; justify-content: space-between; gap: 0.5rem; color: #1f2937; }
+.lr-row-top strong { font-weight: 600; }
+.lr-row-main p { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
+.lr-row-main small { display: block; margin-top: 0.15rem; color: #6b7280; font-size: 11.5px; }
+.lr-lead { color: #2b51a6; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .lr-trigger { right: 0.9rem; bottom: 0.9rem; min-width: 50px; min-height: 50px; justify-content: center; }
+  .lr-trigger-text { display: none; }
+  .lr-panel { width: 100%; border-left: 0; }
+  .lr-form :is(select, input, textarea) { font-size: 16px; } /* no zoom on iPhone */
+}
+/* Low screens (a phone on its side): the whole panel scrolls, so the list stays reachable */
+@media (max-height: 520px) {
+  .lr-panel { overflow-y: auto; }
+  .lr-list { flex: 0 0 auto; overflow: visible; }
+}
+/* The bells ring: a swing, a short rest, and again */
+.rem-bell { flex: 0 0 auto; transform-origin: 50% 5%; animation: rem-ring 2.6s ease-in-out infinite; }
+@keyframes rem-ring {
+  0%, 48%, 100% { transform: rotate(0); }
+  5% { transform: rotate(24deg); }
+  11% { transform: rotate(-21deg); }
+  17% { transform: rotate(17deg); }
+  23% { transform: rotate(-14deg); }
+  29% { transform: rotate(10deg); }
+  36% { transform: rotate(-6deg); }
+  42% { transform: rotate(3deg); }
+}
+
+/* Sidebar bell: a small, slow swing */
+.rem-bell-soft { flex: 0 0 auto; transform-origin: 50% 5%; animation: rem-ring-soft 5s ease-in-out infinite; }
+@keyframes rem-ring-soft {
+  0%, 20%, 100% { transform: rotate(0); }
+  4% { transform: rotate(10deg); }
+  9% { transform: rotate(-8deg); }
+  14% { transform: rotate(4deg); }
+}
+
+/* People who switched animations off in their system get still bells */
+@media (prefers-reduced-motion: reduce) { .lr-panel, .lr-panel.is-closing, .rem-bell, .rem-bell-soft { animation: none; } }

@@ -29,6 +29,12 @@ export const TABLE_API_MAP = {
     save: "/MasterTables/SaveCompetitorTable",
     checkActiveRecords: "/MasterTables/CheckCanDeleteCompetitor"
   },
+  // Release V8 · Custom reminders (2026-12-24): CRMMaster.ReminderTypeMaster
+  5: {
+    fetch: "/MasterTables/GetReminderTypeTable",
+    save: "/MasterTables/SaveReminderTypeTable",
+    checkActiveRecords: "/MasterTables/CheckCanDeleteReminderType"
+  },
 };
 
 const GET_ENQUIRY_MODE_TABLE_API = BASE_URL + "/MasterTables/GetEnquiryModeTable";
@@ -87,6 +93,15 @@ export const fetchTablesApi = async (token) => {
       },
     });
      tableArray.push(mapCompetitorTable(competitorTable.data));
+
+      // Release V8 · Custom reminders: Reminder Types
+      const reminderTypeTable = await axios.get(BASE_URL + TABLE_API_MAP[5].fetch, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+    });
+     tableArray.push({ ...mapCompetitorTable(reminderTypeTable.data), id: 5, title: "Reminder Types" });
 
 
     return tableArray; // ✅ SAME as mock format

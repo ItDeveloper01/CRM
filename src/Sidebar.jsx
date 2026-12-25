@@ -44,6 +44,11 @@ import {
 
 import { useGetSessionUser } from "./SessionContext";
 import ReminderPanel from "./ReminderPanel";
+// Release V8 · Custom reminders
+import { DueReminderCount, useCanManageReminders } from "./Reminders/useDueReminders";
+import { openMyReminders } from "./Reminders/customReminderApi";
+import LeadReminderButton from "./Reminders/LeadReminderButton";
+import ReminderLeadWindow from "./Reminders/ReminderLeadWindow";
 
 
 /* =========================================================
@@ -351,8 +356,10 @@ export default function Sidebar() {
     useLocation();
 
   const {
-    menu
+    menu,
+    user: sessionUser
   } = useGetSessionUser();
+  const canManageReminders = useCanManageReminders(); // Release V8 · Custom reminders
 
 
   /* =======================================================
@@ -1636,7 +1643,9 @@ useEffect(() => {
 
           <button
             type="button"
-            title={`${dummyReminders.length} reminders`}
+            title="Reminders"
+            aria-label="Reminders"
+            onClick={() => (canManageReminders ? openMyReminders() : setSidebarOpen(true))}
             className="
               relative
 
@@ -1660,44 +1669,11 @@ useEffect(() => {
 
             <Bell
               size={20}
+              className="text-amber-500"
             />
 
-            {dummyReminders.length > 0 && (
-
-              <span
-                className="
-                  absolute
-
-                  top-0
-                  right-0
-
-                  min-w-[17px]
-                  h-[17px]
-
-                  px-1
-
-                  rounded-full
-
-                  bg-red-500
-
-                  text-white
-
-                  text-[9px]
-
-                  font-bold
-
-                  flex
-                  items-center
-                  justify-center
-
-                  border-2
-                  border-white
-                "
-              >
-                {dummyReminders.length}
-              </span>
-
-            )}
+            {/* Release V8: the real number of due reminders */}
+            <DueReminderCount />
 
           </button>
 
@@ -1716,6 +1692,9 @@ useEffect(() => {
       {renderFlyout()}
 
     </aside>
+    {/* Release V8 · Custom reminders: the user's reminders on any page; opened by the panel or the bell above */}
+    <LeadReminderButton standalone token={sessionUser?.token} />
+    <ReminderLeadWindow />
     </>
   );
 

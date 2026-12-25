@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Field, SelectInput, SectionTitle, TextInput } from "./PhoneBookFields";
 import config from "../../config";
 import AddressPanel from "./AddressPanel";
+import { isMarriedStatus } from "../phoneBookV8";
 
 export default function PersonalDetailsTab(props) {
   // const getCustomerTypeListEndPoint = config.apiUrl + '/MasterData/GetCustomerTypeList';
@@ -45,11 +46,7 @@ export default function PersonalDetailsTab(props) {
 
 
   // LAYOUT 2026-12-16: married contacts also get a wedding anniversary date
-  const maritalName = (() => {
-    const item = maritalStatus.find((m) => String(m.id ?? m.Id) === String(form.maritalStatus ?? ""));
-    return String(item?.maritalStatusName ?? item?.MaritalStatusName ?? "");
-  })();
-  const isMarried = /married/i.test(maritalName) && !/un\s*married|never/i.test(maritalName);
+  const isMarried = isMarriedStatus(maritalStatus, form.maritalStatus);
 
   // LAYOUT 2026-12-16: sections are stacked, so tell the user what is above / below.
   // "Scroll down to fill Work info" at the bottom, "Scroll up to fill Addresses" at the top.
