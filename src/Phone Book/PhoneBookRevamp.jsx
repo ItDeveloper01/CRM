@@ -55,7 +55,7 @@ import {
 import "./PhoneBookRevamp.css";
 // Same wait cursor / spinner overlay used across the app (Lead form, dashboards, lists)
 import { LoadingOverlay } from "../LeadsSharedTable";
-import PhoneBookExtraTabs, { EXTRA_TAB_DEFINITIONS } from "../PhoneBookPrototype/PhoneBookExtraTabs"; // PROTOTYPE (remove with src/PhoneBookPrototype)
+// import PhoneBookExtraTabs, { EXTRA_TAB_DEFINITIONS } from "../PhoneBookPrototype/PhoneBookExtraTabs"; // PROTOTYPE (remove with src/PhoneBookPrototype)
 
 // Release V8 · Phone Book (2026-12-22): the browser copy holds only details the CRM does not store
 // (photo, timeline, extra addresses...), per user, and only for contacts that have such details. It is
@@ -201,7 +201,7 @@ const PHONEBOOK_TAB_DEFINITIONS = [
   { key: "details", label: "Personal details" },
   { key: "contact", label: "Phones & emails" },
   { key: "enquiries", label: "Enquiries" }, // Release V8: like Call Outreach "View travels", read-only
-  ...EXTRA_TAB_DEFINITIONS, // PROTOTYPE (remove with src/PhoneBookPrototype)
+  // ...EXTRA_TAB_DEFINITIONS, // PROTOTYPE (remove with src/PhoneBookPrototype)
 
   //Uncomment If Required 
   // { key: "family", label: "Family & relations" },
@@ -3364,7 +3364,7 @@ export default function PhoneBookRevamp({
                           />
                         </div>
                       )}
-                      <PhoneBookExtraTabs activeTab={activeTab} contact={form} contacts={contacts} branches={branches} countries={countries} printedBy={[sessionUser?.user?.firstName, sessionUser?.user?.lastName].filter(Boolean).join(" ") || "You"} /> {/* PROTOTYPE (remove with src/PhoneBookPrototype) */}
+                      {/* <PhoneBookExtraTabs activeTab={activeTab} contact={form} contacts={contacts} branches={branches} countries={countries} printedBy={[sessionUser?.user?.firstName, sessionUser?.user?.lastName].filter(Boolean).join(" ") || "You"} /> PROTOTYPE (remove with src/PhoneBookPrototype) */}
                     </div>
                     <footer className="phonebook-editor-footer">
                       <span>
