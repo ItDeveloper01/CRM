@@ -31,7 +31,38 @@ export default function Navbar({ auth, setAuth }) {
 
   const getNotificationURL = config.apiUrl + "/Notification/GetNotifications";
   const getLeadsForEditAsPerNotificationAPI = config.apiUrl + "/TempLead/GetLeadsAsPerNotification";
+  const [profilePhotoSrc, setProfilePhotoSrc] = useState(null);
 
+  useEffect(() => {
+    const userId = loggedInUser?.user?.userId;
+
+    if (!userId) {
+        setProfilePhotoSrc(null);
+        return;
+    }
+
+    const photoUrl =
+        `${config.apiUrl}/Users/GetProfilePhoto?userId=${encodeURIComponent(userId)}&t=${Date.now()}`;
+
+    setProfilePhotoSrc(photoUrl);
+
+    const handlePhotoUpdate = (event) => {
+        setProfilePhotoSrc(event.detail?.photoUrl || null);
+    };
+
+    window.addEventListener(
+        "crm:profile-photo-updated",
+        handlePhotoUpdate
+    );
+
+    return () => {
+        window.removeEventListener(
+            "crm:profile-photo-updated",
+            handlePhotoUpdate
+        );
+    };
+
+}, [loggedInUser?.user?.userId]);
   const initialLetter =
     loggedInUser?.user?.userId?.charAt(0).toUpperCase() || "G";
 
@@ -264,56 +295,58 @@ const leadDeatilsClicked = (notification) => {
           )}
         </div>
 
-        {/* 👤 Avatar */}
-        <div className="flex items-center gap-4 relative" ref={dropdownRef}>
-          <span className="font-medium hidden sm:block">
-            {loggedInUser?.user?.userObj.firstName || "Guest"}
-          </span>
+       
+       
+{/* 👤 Avatar */}
+<div className="flex items-center gap-4 relative" ref={dropdownRef}>
+  <span className="font-medium hidden sm:block">
+    {loggedInUser?.user?.userObj?.firstName || "Guest"}
+  </span>
 
-          <div
-            className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center cursor-pointer hover:opacity-90"
-            onClick={() => setOpen(!open)}
-            style={{
-              backgroundColor: !loggedInUser?.user?.photoBase64
-                ? "#3b82f6"
-                : "transparent"
-            }}
-          >
-            {loggedInUser?.user?.photoBase64 ? (
-              <img
-                src={`data:image/${loggedInUser.user.photoMimeType || "jpeg"};base64,${loggedInUser.user.photoBase64}`}
-                alt="User Avatar"
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="text-white font-bold">
-                {initialLetter}
-              </span>
-            )}
-          </div>
+  <div
+    className="w-10 h-10 rounded-full overflow-hidden flex items-center justify-center cursor-pointer hover:opacity-90"
+    onClick={() => setOpen(!open)}
+    style={{
+      backgroundColor: !profilePhotoSrc ? "#3b82f6" : "transparent"
+    }}
+  >
+    {profilePhotoSrc ? (
+      <img
+        src={profilePhotoSrc}
+        alt="User Avatar"
+        className="w-full h-full object-cover"
+        onError={() => setProfilePhotoSrc(null)}
+      />
+    ) : (
+      <span className="text-white font-bold">
+        {initialLetter}
+      </span>
+    )}
+  </div>
 
-          {open && (
-            <div className="absolute right-0 top-14 w-48 bg-white border rounded-lg shadow-lg z-50">
-              <button
-                className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100"
-                onClick={handleProfile}
-              >
-                <User size={18} /> Profile
-              </button>
+  {open && (
+    <div className="absolute right-0 top-14 w-48 bg-white border rounded-lg shadow-lg z-50">
+      <button
+        className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100"
+        onClick={handleProfile}
+      >
+        <User size={18} /> Profile
+      </button>
 
-              <button className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100">
-                <Settings size={18} /> Settings
-              </button>
+      <button className="flex items-center gap-2 w-full px-4 py-2 hover:bg-gray-100">
+        <Settings size={18} /> Settings
+      </button>
 
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-2 w-full px-4 py-2 text-red-600 hover:bg-red-100"
-              >
-                <LogOut size={18} /> Logout
-              </button>
-            </div>
-          )}
-        </div>
+      <button
+        onClick={handleLogout}
+        className="flex items-center gap-2 w-full px-4 py-2 text-red-600 hover:bg-red-100"
+      >
+        <LogOut size={18} /> Logout
+      </button>
+    </div>
+  )}
+</div>
+
       </div>
 
       <UpdateLeadsModal
