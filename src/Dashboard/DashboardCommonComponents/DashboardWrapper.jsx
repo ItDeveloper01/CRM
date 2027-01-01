@@ -1,8 +1,13 @@
 import React, { useEffect, useState, useCallback } from "react";
 import axios from "axios";
+import { Link } from "react-router-dom";
+import { FileText } from "lucide-react";
 
 import config from "../../config";
 import { useGetSessionUser } from "../../SessionContext";
+import QuoteModuleOnly from "../../QuoteRequests/QuoteModuleOnly";
+import { useQuoteModule } from "../../QuoteRequests/quoteModule";
+import { MY_QUOTE_REQUESTS_ROUTE } from "../../QuoteRequests/quoteRequestRules"; // Release V9 · FIT quote requests
 
 import SalesDashboard from "../SalesDashboard/SalesDashboard";
 import OperationsDashboard from "../OperationDashboard/OperationDashbord";
@@ -56,9 +61,17 @@ const SEARCH_CONFIG = {
 };
 
 
+// Release V9 · the Operations dashboard has only quote requests so far
+const OperationsQuoteDashboard = (props) => (
+    <QuoteModuleOnly fallback={<h1 className="flex flex-1 items-center justify-center p-16 text-3xl font-semibold text-gray-700">Yet to Build</h1>}>
+        <OperationsDashboard {...props} />
+    </QuoteModuleOnly>
+);
+
 const DashboardWrapper = () => {
 
     const { user: sessionUser } = useGetSessionUser();
+    const { isOn: isQuoteModuleOn } = useQuoteModule(sessionUser?.token); // Release V9
 
     const currentUser = sessionUser?.user;
 
@@ -310,7 +323,7 @@ const DashboardWrapper = () => {
                 // Future
                 // return OperationsDashboard;
 
-                return OperationsDashboard;
+                return OperationsQuoteDashboard;
 
             case DEPARTMENT.TELECALLING:
 
@@ -561,8 +574,19 @@ const DashboardWrapper = () => {
                         setDashboardLoading={setIsDashboardLoading}
                     />
 
-                    {/* SEARCH BAR */}
-                    <DashboardSearchBarWrapper
+                    {/* Release V9 · FIT quote requests: here instead of the left menu, which is long already */}
+                    {isQuoteModuleOn && selectedDepartmentId === DEPARTMENT.SALES && (
+                        <Link
+                            to={MY_QUOTE_REQUESTS_ROUTE}
+                            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-blue-600 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                        >
+                            <FileText size={16} aria-hidden="true" />
+                            My quote requests
+                        </Link>
+                    )}
+
+                    {/* SEARCH BAR · Release V9: Operations searches in its own lists, its search API does not exist yet */}
+                    {!(isQuoteModuleOn && selectedDepartmentId === DEPARTMENT.OPERATIONS) && <DashboardSearchBarWrapper
                         placeholder="Search by name or phone"
                         onSearch={searchRecords}
                         onSelectResult={handleSelectSearchResult}
@@ -574,7 +598,7 @@ const DashboardWrapper = () => {
                             setSelectedSearchResult({ query });
                             setViewMode("search");
                         }}
-                    />
+                    />}
 
                 </div>
 

@@ -303,7 +303,7 @@ const LeadVisa = ({ visadObj, setVisaLeadObj, histories, isUpdate, mode }) => {
             {/* Travel Date, Applicants, Purpose */}
             <div className="flex gap-3 flex-wrap"> {/* reduced gap */}
 
-                <div className="flex-1">
+                <div className="flex-1 max-sm:min-w-[8.5rem]">
                     <label className="label-style">Travel Date</label>
                     {isViewMode ? (
                         // <div className="w-full rounded-lg p-2 h-10 focus:outline-none focus:ring-2 bg-white border border-gray-300 ">
@@ -341,7 +341,7 @@ const LeadVisa = ({ visadObj, setVisaLeadObj, histories, isUpdate, mode }) => {
                     />
                 </div> */}
 
-                <div className="flex-1">
+                <div className="flex-1 max-sm:min-w-[8.5rem]">
                     <label className="label-style">No. of Applicants</label>
                     {isViewMode ? (
                         <ViewField value={visadObj.noOfApplicants} />
@@ -364,7 +364,7 @@ const LeadVisa = ({ visadObj, setVisaLeadObj, histories, isUpdate, mode }) => {
                     )}
                 </div>
 
-                <div className="flex-1">
+                <div className="flex-1 max-sm:min-w-[8.5rem]">
                     <label className="label-style">Purpose of Travel</label>
                     {isViewMode ? (
                         <ViewSelect
@@ -446,7 +446,7 @@ const LeadVisa = ({ visadObj, setVisaLeadObj, histories, isUpdate, mode }) => {
                     )}
                 </div>
 
-                <div className="flex-1">
+                <div className="flex-1 max-sm:min-w-[8.5rem]">
                     <label className="label-style">No Of Entries</label>
                     {isViewMode ? (
                         // <ViewSelect value={visadObj.noOfEntries || "-"} />

@@ -1,14 +1,14 @@
 
   // ViewField is used for For text / date inputs
 export const ViewField = ({ value }) => (
-  <p className="w-full rounded-lg p-2 h-10 focus:outline-none focus:ring-2 bg-gray-100 border">
+  <p className="w-full rounded-lg p-2 min-h-[40px] [overflow-wrap:anywhere] focus:outline-none focus:ring-2 bg-gray-100 border">
     {value || "-"}
   </p>
 );
 
   //ViewSelect For select values (label instead of ID)
   export const ViewSelect = ({ value }) => (
-  <p className="w-full rounded-lg p-2 h-10 focus:outline-none focus:ring-2 bg-gray-100 border">
+  <p className="w-full rounded-lg p-2 min-h-[40px] [overflow-wrap:anywhere] focus:outline-none focus:ring-2 bg-gray-100 border">
     {value || "-"}
   </p>
 );

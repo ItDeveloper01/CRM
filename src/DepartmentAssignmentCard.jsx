@@ -226,6 +226,13 @@ export default function DepartmentAssignmentCard({
     }
 
 
+    // Release V9: roles above those of the logged-in user cannot be given; one the user already has stays visible.
+    // The server checks this too.
+    availableRoles = availableRoles.filter(
+        role => role.canGive !== false || Number(role.id) === Number(assignment?.roleId)
+    );
+
+
     /* =========================================================
        DEBUG
        ========================================================= */

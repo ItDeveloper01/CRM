@@ -44,11 +44,14 @@ import { LoadingOverlay } from "./LeadsSharedTable";
 import { MessageType } from '@microsoft/signalr';
 import WhatsAppButton from './WhatsApp/WhatsAppButton'; // Release V8 · WhatsApp
 import LeadReminderButton from './Reminders/LeadReminderButton'; // Release V8 · Custom reminders
+import LeadQuoteRequest from './QuoteRequests/LeadQuoteRequest'; // Release V9 · FIT quote requests
+import { useQuoteModule } from './QuoteRequests/quoteModule';
+import { canRequestQuote, changeNoteError, leadSavedMessage } from './QuoteRequests/quoteRequestRules';
 console.log("LeadHolidays =", LeadHolidays);
 
 
 
-export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, viewAllLeads = false, isGenerateNewLeadAllowed = true, fullWidth = false }) {
+export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, viewAllLeads = false, isGenerateNewLeadAllowed = true, fullWidth = false, startWithQuoteRequest = false, returnTo = "" }) {
   const [leadObj, setLeadObj] = useState(getEmptyLeadObj());
   const [visadObj, setVisaObj] = useState(getEmptyVisaObj());
   const location = useLocation();
@@ -56,14 +59,18 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
   // Release V8 · Call Outreach: "Create lead" on My calls opens this form with the contact's
   // country code + mobile (and the "Call Outreach" enquiry source), then comes back to My calls.
   const callOutreachPrefill = location.state?.callOutreach || null;
-  const afterSaveRoute = callOutreachPrefill?.returnTo || "/dashboard";
+  const afterSaveRoute = returnTo || callOutreachPrefill?.returnTo || "/dashboard";
   const callOutreachCheckDone = useRef(false);
   const { showMessage } = useMessageBox();
 
   const isCreateMode = mode === "create";
   const isEditMode = mode === "edit";
   const isViewMode = mode === "view";
-  const [requestQuoteForFIT, setRequestQuoteForFIT] = useState(false);
+  const [requestQuoteForFIT, setRequestQuoteForFIT] = useState(startWithQuoteRequest); // Release V9 · ticked from My quote requests
+  // Release V9 · FIT quote requests
+  const [quoteChangeNote, setQuoteChangeNote] = useState("");
+  const [quoteNoteError, setQuoteNoteError] = useState("");
+  const [quoteSentCount, setQuoteSentCount] = useState(0);
 
   console.log("mode value ", mode);
 
@@ -144,7 +151,12 @@ export default function LeadsGeneration({ lead, onClose, onSaveSuccess, mode, vi
   const [leadcategory, setleadcategory] = useState({});
   
   //This flag should be configured from config file or env variable. For now, we are hardcoding it to true.
-  const  FIT_DOM_REQUEST_QUOTE_TO_OPERATION = true;
+  const  FIT_REQUEST_QUOTE_TO_OPERATION = true;
+  // Switched on Admin > Email Configurations. Off: only the email for FIT Domestic, without earlier requests and replies
+  const { isOn: isQuoteModuleOn } = useQuoteModule(sessionUser?.token);
+  const isFITQuoteAvailable = FIT_REQUEST_QUOTE_TO_OPERATION && canRequestQuote(selectedLeadName, holidayLeadObj, isQuoteModuleOn);
+  // The tick counts only while the lead is FIT: it may have been ticked before the holiday type was changed
+  const isFITQuoteRequested = isFITQuoteAvailable && requestQuoteForFIT;
 
   // const enquirySources = [
   //   'Referred by client', 'Repeat Guest', 'Paper Advt', 'Paper Advt-Sakal', 'Paper Advt-Maharashtra Times',
@@ -1532,6 +1544,11 @@ const fetchLeadCategoriesByUserId = async (headers) => {
     }
   };
 
+  // quoteRequest: { sent, message } from the server, when a quote was requested with this save
+  const showLeadSaved = (savedText, quoteRequest) =>
+    showMessage(leadSavedMessage(savedText, quoteRequest),
+      quoteRequest && !quoteRequest.sent ? MESSAGE_TYPES.WARNING : MESSAGE_TYPES.INFO);
+
   const submitLead = async (e) => {
 
     debugger;
@@ -1539,24 +1556,6 @@ const fetchLeadCategoriesByUserId = async (headers) => {
     setIsDashboardLoading(true);
      
     e.preventDefault();
-    const isFITDomesticQuoteRequired =
-      selectedLeadName === "Holiday" &&
-      holidayLeadObj?.leadType === "FIT" &&
-      holidayLeadObj?.tripType === "Domestic" &&
-      FIT_DOM_REQUEST_QUOTE_TO_OPERATION &&
-      requestQuoteForFIT;
-
-    // if (isFITDomesticQuoteRequired) {
-    //   const isPackageValid =
-    //     holidayRef.current?.validatePackagePreference();
-
-    //   if (!isPackageValid) {
-    //     setIsDashboardLoading(false);
-    //     setShowPopup(true); // Added: show warning message
-    //     return;
-    //   }
-    // }
-
     const fNameError = validateBeforeSubmit(leadObj.fName, "First Name");
     const lNameError = validateBeforeSubmit(leadObj.lName, "Last Name");
     const mobileNoError = validateBeforeSubmit(leadObj.mobileNo, "Mobile Number");
@@ -1592,16 +1591,19 @@ const fetchLeadCategoriesByUserId = async (headers) => {
     // 1. Validate existing Lead and Service fields
     const isFormValid = validateServiceForm(errs);
 
-    // 2. Validate Package Preferences only for FIT Domestic + Request Quote
+    // 2. Validate Package Preferences only for FIT + Request Quote
     let isPackageValid = true;
 
-    if (isFITDomesticQuoteRequired) {
+    if (isFITQuoteRequested) {
       isPackageValid =
         holidayRef.current?.validatePackagePreference() ?? false;
     }
 
+    const noteError = changeNoteError(isFITQuoteRequested, quoteSentCount, quoteChangeNote);
+    setQuoteNoteError(noteError);
+
     // 3. Stop submission if any validation fails
-    if (!isFormValid || !isPackageValid) {
+    if (!isFormValid || !isPackageValid || noteError) {
       setIsDashboardLoading(false);
 
       if (!isPackageValid) {
@@ -1666,7 +1668,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
             holidayLeadObj.updatedBy_UserID = currentUser?.user?.userId;
 
-            holidayLeadObj.fITDomRequestForQuotation = requestQuoteForFIT; 
+            holidayLeadObj.fITDomRequestForQuotation = isFITQuoteRequested;
+            holidayLeadObj.quoteChangeNote = isFITQuoteRequested ? quoteChangeNote.trim() : "";
             console.log("FIT Domestic Flag Check :", holidayLeadObj.fITDomRequestForQuotation );
             
             const deepHolidayLeadObj = cloneDeep(holidayLeadObj);
@@ -1695,7 +1698,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
 
         deepLeadCopy.category.status = deepLeadCopy.leadStatus; // Update the category with the response data
-        showMessage("Lead updated successfully.", MESSAGE_TYPES.INFO);
+        showLeadSaved("Lead updated", response.data?.quoteRequest);
         //onSaveSuccess(response.data.result);
         //         if (typeof onSaveSuccess === "function") {
         //     onSaveSuccess(response.data.result);
@@ -1708,10 +1711,6 @@ const fetchLeadCategoriesByUserId = async (headers) => {
         } else {
           console.error("onSaveSuccess is null.");
         }
-
-        onClose();
-        navigate("/dashboard");
-
 
         // Close the modal after successful update
         onClose();
@@ -1763,7 +1762,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
             holidayLeadObj.assignee_UserID ||= currentUser?.user?.userId;
             // holidayLeadObj.updatedBy_UserID ||= currentUser?.user?.userId;
             holidayLeadObj.preferredTravelDate = formatHolidayDateForApi(holidayLeadObj.preferredTravelDate);
-            holidayLeadObj.fITDomRequestForQuotation = requestQuoteForFIT; 
+            holidayLeadObj.fITDomRequestForQuotation = isFITQuoteRequested;
+            holidayLeadObj.quoteChangeNote = isFITQuoteRequested ? quoteChangeNote.trim() : "";
             console.log("fITDomRequestForQuotation Flage set for Create: ", holidayLeadObj.fITDomRequestForQuotation);
             const deepHolidayLeadCopy = cloneDeep(holidayLeadObj);
             deepCopy.category = { ...deepHolidayLeadCopy };
@@ -1791,9 +1791,9 @@ const fetchLeadCategoriesByUserId = async (headers) => {
           const reminderProblem = await reminderRef.current?.saveHeldReminders(response.data?.leadID);
            setIsDashboardLoading(false);
           if (reminderProblem) {
-            showMessage(`Lead saved, but its reminders were not: ${reminderProblem} Please open the lead and add them again.`, MESSAGE_TYPES.WARNING);
+            showMessage(`${leadSavedMessage("Lead saved", response.data?.quoteRequest)}\nIts reminders were not saved: ${reminderProblem} Please open the lead and add them again.`, MESSAGE_TYPES.WARNING);
           } else {
-            showMessage("Lead saved successfully.", MESSAGE_TYPES.INFO);
+            showLeadSaved("Lead saved", response.data?.quoteRequest);
           }
           navigate(afterSaveRoute); // Navigate after operation (Call Outreach: back to My calls)
         }).catch(async (error) => {
@@ -1825,7 +1825,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
   };
   return (
 
-    <div className={`${fullWidth ? "w-full" : "w-3/4 mx-auto"} p-6 pb-20 bg-white shadow-lg rounded-xl`}>
+    <div className={`${fullWidth ? "w-full" : "w-full lg:w-3/4 mx-auto"} p-4 sm:p-6 pb-20 sm:pb-20 bg-white shadow-lg rounded-xl`}>
       {/* <fieldset disabled={readOnly}> */}
 
      <LoadingOverlay visible={isDashboardLoading}/>
@@ -1834,8 +1834,15 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
       {/* Release V8: who created this enquiry and who owns it now (from the enquiry's own table),
           on the right, one below the other */}
-      <div className='flex justify-end mb-4'>
-        <dl className='grid grid-cols-[auto_auto] gap-x-2 gap-y-1 text-sm'>
+      <div className='flex flex-wrap items-center justify-between gap-3 mb-4'>
+        {/* Release V9 · FIT quote requests: only a FIT lead that was saved has a number */}
+        {selectedLeadName === "Holiday" && holidayLeadObj?.ftNumber && (
+          <p className='flex items-center gap-2 text-sm text-gray-600'>
+            FT number
+            <span className='rounded-full border border-blue-200 bg-blue-50 px-3 py-1 font-semibold tracking-wide text-blue-800'>{holidayLeadObj.ftNumber}</span>
+          </p>
+        )}
+        <dl className='ml-auto grid grid-cols-[auto_auto] gap-x-2 gap-y-1 text-sm'>
           <dt className='text-gray-500 text-right'>Lead created by</dt>
           <dd className='font-semibold text-gray-800'>{nameOfUser(enquiryCreatorId)}</dd>
           <dt className='text-gray-500 text-right'>Current owner</dt>
@@ -1846,12 +1853,12 @@ const fetchLeadCategoriesByUserId = async (headers) => {
       {/* Customer Details */}
       {/* <fieldset disabled={readOnly}> */}
       <div className='border border-gray-300 bg-gray-50 rounded-lg p-4 mb-6'>
-        <div className="flex items-center justify-between mb-4 border-b pb-2">
-          <h3 className='text-lg font-semibold text-gray-800 my-4 '>Customer Details</h3>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4 border-b pb-3 sm:pb-2">
+          <h3 className='text-lg font-semibold text-gray-800 mb-2 sm:my-4'>Customer Details</h3>
           {/* <div className="flex flex-col items-start gap-1"> */}
           <div className="flex flex-col gap-1">
 
-            <div className="grid grid-cols-[120px_1fr] gap-y-2 gap-x-2 items-center">
+            <div className="grid grid-cols-[auto_1fr] sm:grid-cols-[120px_1fr] gap-y-2 gap-x-2 items-center">
 
               {/* Status */}
               <label className="text-right font-medium text-gray-700">
@@ -1958,7 +1965,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
               <ViewField value={leadObj.mobileNo ? `${selectedCountryCode} ${leadObj.mobileNo}` : ''} />
             ) : ( */}
             {isViewMode ? (
-              <div className='flex items-center gap-2 min-w-0'>
+              <div className='flex flex-wrap items-center gap-2 min-w-0'>
 
                 {/* Country Code Box */}
                 <div className='w-20 shrink-0'>
@@ -1976,7 +1983,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
                 )}
 
                 {/* Mobile Number Box */}
-                <div className='flex-1 min-w-0'>
+                <div className='flex-1 min-w-[120px]'>
                   <ViewField value={leadObj.mobileNo || ''} />
                 </div>
 
@@ -1985,7 +1992,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
               </div>
             ) : (
-              <div className='flex items-center gap-2 min-w-0'>
+              <div className='flex flex-wrap items-center gap-2 min-w-0'>
 
                 {/* Country code box + list */}
                 <div className='relative shrink-0' ref={codeDropdownRef}>
@@ -2001,7 +2008,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
                     onChange={(e) => { setCodeSearch(e.target.value); setIsCodeOpen(true); }}
                     disabled={isCheckingMobile || isNumberLocked}
                     title={isNumberLocked ? 'To change this number, go to Phone Book.' : undefined}
-                    className={`border-highlight w-20${isNumberLocked ? " bg-gray-100 text-gray-500 cursor-not-allowed" : ""}${errors.mobileCountryCode ? " border-red-500" : ""}`}
+                    className={`border-highlight !w-20${isNumberLocked ? " bg-gray-100 text-gray-500 cursor-not-allowed" : ""}${errors.mobileCountryCode ? " border-red-500" : ""}`}
                   />
 
 
@@ -2044,7 +2051,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
                   maxLength={10}
                   disabled={isCheckingMobile || isNumberLocked}
                   title={isNumberLocked ? 'To change this number, go to Phone Book.' : undefined}
-                  className={`border-highlight flex-1 min-w-0${isNumberLocked ? " bg-gray-100 text-gray-500 cursor-not-allowed" : ""} ${errors.mobileNo ? "border-red-500" : ""} ${isCheckingMobile ? "cursor-wait opacity-70" : ""}`}
+                  className={`border-highlight flex-1 min-w-[120px]${isNumberLocked ? " bg-gray-100 text-gray-500 cursor-not-allowed" : ""} ${errors.mobileNo ? "border-red-500" : ""} ${isCheckingMobile ? "cursor-wait opacity-70" : ""}`}
                 />
 
                 {/* Release V8: locked number (editing a lead, or an existing customer picked) */}
@@ -2089,8 +2096,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
           </div>
         </div>
 
-        <div className='flex gap-4 mb-4'>
-          <div className='flex flex-col w-28'>
+        <div className='grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3 sm:flex sm:gap-4 mb-4'>
+          <div className='flex flex-col sm:w-28'>
             <label className='label-style'>Title<span className="text-red-500 text-lg leading-none"> *</span></label>
             {isViewMode ? (
               <ViewSelect value={leadObj.title} />
@@ -2138,8 +2145,8 @@ const fetchLeadCategoriesByUserId = async (headers) => {
           </div>
         </div>
 
-        {/* Birthdate + Gender + City + Area */}
-        <div className='flex gap-4 mb-4'>
+        {/* Birthdate + Gender + City + Area: two per row on phones */}
+        <div className='grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3 sm:flex sm:gap-4 mb-4'>
           {/* Birthdate */}
           <div className='flex flex-col flex-1'>
             <label className='label-style'>Birthdate</label>
@@ -2322,7 +2329,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
 
           <h3 className='text-lg font-semibold text-gray-800 mb-4 border-b pb-2'>Leads Details</h3>
           {/* <fieldset disabled={readOnly}> */}
-          <div className='flex gap-4'>
+          <div className='grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3 sm:flex sm:gap-4'>
             <div className='flex flex-col flex-1'>
               <label className='label-style'>Enquiry Mode</label>
               {isViewMode ? (
@@ -2372,7 +2379,7 @@ const fetchLeadCategoriesByUserId = async (headers) => {
               )}
             </div>
             {/* Customer Type */}
-            <div className='flex flex-col flex-1'>
+            <div className='flex flex-col flex-1 max-sm:col-span-full'>
               <label className="font-medium text-gray-600 mb-1 block">Customer Type</label>
               {isViewMode ? (
                 <ViewSelect value={selectedCustomerType} />
@@ -2422,52 +2429,41 @@ const fetchLeadCategoriesByUserId = async (headers) => {
           <div className='mt-4'>{renderCategoryFields()}</div>
           {/* <fieldset disabled={readOnly}> */}
 
-          <div className="flex justify-between items-start mt-6 gap-4">
-            <div className="flex items-start gap-4">
+          {/* Release V9 · FIT quote requests: Domestic and International */}
+          {isFITQuoteAvailable && (isQuoteModuleOn || !isViewMode) && (
+            <LeadQuoteRequest
+              holidayLeadId={isQuoteModuleOn ? holidayLeadObj.holidayLeadID : null}
+              hint={!isQuoteModuleOn && holidayLeadObj.holidayLeadID ? "If a quote was already requested, tick it again only when you need a revised one." : ""}
+              ftNumber={holidayLeadObj.ftNumber}
+              tripType={holidayLeadObj.tripType}
+              token={sessionUser?.token}
+              isViewMode={isViewMode}
+              isRequested={requestQuoteForFIT}
+              onRequestedChange={(checked) => { setRequestQuoteForFIT(checked); setQuoteNoteError(""); }}
+              note={quoteChangeNote}
+              onNoteChange={(text) => { setQuoteChangeNote(text); setQuoteNoteError(""); }}
+              noteError={quoteNoteError}
+              onSentCountChange={setQuoteSentCount}
+              isShownFirst={startWithQuoteRequest}
+            />
+          )}
+
+          {/* On phones and tablets the follow-up date comes first, then the button */}
+          <div className="flex flex-col-reverse lg:flex-row lg:justify-between lg:items-start mt-6 gap-4">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-4">
               {!isViewMode && (
                 <>
                   {/* Generate / Update Lead Button */}
                   <button
                     onClick={handleSubmit}
                     disabled={!selectedLeadName || isSaving || (!isUpdateMode && isLeadsForPhoneVisible)}
-                    className={`font-semibold py-2 px-4 rounded-lg transition ${!selectedLeadName || isSaving || (!isUpdateMode && isLeadsForPhoneVisible)
+                    className={`shrink-0 font-semibold py-2 px-4 rounded-lg transition ${!selectedLeadName || isSaving || (!isUpdateMode && isLeadsForPhoneVisible)
                       ? "bg-gray-200 cursor-not-allowed"
                       : "bg-blue-600 hover:bg-blue-700 text-white"
                       }`}
                   >
                     {isEditMode ? "Update Lead" : "Generate Lead"}
                   </button>
-
-                  {/* Request Quote Checkbox - Only for FIT Domestic Holiday */}
-                  {selectedLeadName === "Holiday" &&
-                    holidayLeadObj.leadType === "FIT" &&
-                    holidayLeadObj.tripType === "Domestic" && FIT_DOM_REQUEST_QUOTE_TO_OPERATION && (
-
-
-                      <div className="flex flex-col gap-1">
-                        <label className="flex items-center gap-2 cursor-pointer whitespace-nowrap">
-                          <input
-                            type="checkbox"
-                            checked={requestQuoteForFIT}
-                            onChange={(e) => setRequestQuoteForFIT(e.target.checked)}
-                            className="h-4 w-4 accent-blue-600 cursor-pointer"
-                          />
-
-                          <span className="font-medium text-gray-700">
-                            Request Quote for FIT Domestic
-                          </span>
-                        </label>
-
-                        <p className="ml-6 text-xs text-red-600 leading-relaxed">
-                          An email requesting a quotation for FIT Domestic will be sent to the
-                          Operations team when you click Generate/Update Lead while this checkbox is checked.
-                          If a quotation has already been requested, keep it unchecked unless you
-                          have made changes and require a revised quotation.
-                        </p>
-                      </div>
-
-
-                    )}
                 </>
               )}
             </div>

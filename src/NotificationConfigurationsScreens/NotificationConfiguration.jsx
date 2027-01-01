@@ -15,6 +15,8 @@ import { useGetSessionUser } from "../SessionContext";
 import { useMessageBox } from "../Notification";
 import { MESSAGE_TYPES } from "../Constants";
 import MessageBox from "../MessageBox";
+import QuoteModuleSwitch from "../QuoteRequests/QuoteModuleSwitch";
+import FTNumberSettings from "../QuoteRequests/FTNumberSettings"; // Release V9 · FIT quote requests
 
 const NotificationConfiguration = () => {
   const [consumers, setConsumers] = useState([]);
@@ -591,8 +593,8 @@ const handleCancelRefresh = () => {
   const visibleRows = rows;
 
   return (
-    <div className="w-full h-full min-h-0 bg-gray-50 p-4">
-      <div className="bg-white border border-gray-200 rounded-lg shadow-sm h-full min-h-0 flex flex-col">
+    <div className="w-full h-full min-h-0 bg-gray-50 p-4 flex flex-col gap-4 overflow-auto">
+      <div className="bg-white border border-gray-200 rounded-lg shadow-sm flex-1 min-h-[26rem] flex flex-col">
 
         {/* HEADER */}
 
@@ -1027,6 +1029,11 @@ const handleCancelRefresh = () => {
         </div>
 
       </div>
+
+      <QuoteModuleSwitch />
+
+      <FTNumberSettings />
+
       <MessageBox
         show={showRefreshConfirmation}
         type={MESSAGE_TYPES.QUESTION}

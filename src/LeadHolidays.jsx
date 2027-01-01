@@ -73,6 +73,7 @@ import {
 import { fa } from "intl-tel-input/i18n";
 import { getEmptyItineraryDayObj } from "./Model/HolidayLeadObj";
 import { validateTravelPackages } from "./Validations/TravelPackageValidation";
+import { validatePaxAges } from "./Validations/PaxAgeValidation";
 
 
 
@@ -487,6 +488,9 @@ useEffect(() => {
     // SERVICE DATA
     // ======================================================
 
+    // Release V9 · Pax ages: child ages and infant dates of birth are required for FIT International
+    const arePaxAgesRequired = selectedConfig?.key === "FIT_INTERNATIONAL";
+
     const validateHoliday = () => {
 
         const newErrors = {};
@@ -514,6 +518,10 @@ useEffect(() => {
                 "Please select travel date.";
         }
 
+        const paxAgeErrors = validatePaxAges(holidayLeadObj.paxDetails, arePaxAgesRequired);
+        if (paxAgeErrors) {
+            newErrors.paxAges = paxAgeErrors;
+        }
 
         setErrors(newErrors);
 
@@ -697,10 +705,10 @@ useEffect(() => {
         selectedConfig?.values?.tripType ||
         "Holiday";
 
-    // const isGIT = false;
-     const isGIT =
-        (holidayLeadObj?.leadType ||
-            selectedConfig?.values?.leadType) === "GIT";
+     const isGIT = false;
+    //  const isGIT =
+    //     (holidayLeadObj?.leadType ||
+    //         selectedConfig?.values?.leadType) === "GIT";
 
             // 28.10.2026
             
@@ -771,7 +779,7 @@ useEffect(() => {
 
         <div className="space-y-3">
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_270px] gap-4">
 
                 {/* ===================================== */}
                 {/* HOLIDAY TYPE */}
@@ -836,7 +844,7 @@ useEffect(() => {
                 {/* PREFERRED DESTINATIONS */}
                 {/* ===================================== */}
 
-                <div className="md:col-span-2">
+                <div className="min-w-0">
                     <label className="label-style">
                         Requested Destinations
                         <span className="ml-2 text-xs font-normal text-slate-400">
@@ -1224,6 +1232,9 @@ useEffect(() => {
                 holidayLeadObj={holidayLeadObj}
                 setHolidayLeadObj={setHolidayLeadObj}
                 isViewMode={isViewMode}
+                areAgesRequired={arePaxAgesRequired}
+                agesError={errors.paxAges}
+                travelDate={formatHolidayDateForApi(holidayLeadObj?.preferredTravelDate)}
             />
 
              {/* SPECIAL REQUIREMENTS */}

@@ -48,8 +48,12 @@ import AddressManager from './AddressManager';
 import PhoneBook from './PhoneBook';
 import PhoneBookRevamp from './Phone Book/PhoneBookRevamp';
 import SessionExpiryGuard from './SessionExpiryGuard';
+import { rememberOpenedPage } from './Notifications/afterLogin';
+import QuoteModuleOnly from './QuoteRequests/QuoteModuleOnly';
 
 // Loaded on demand: the email editor (Jodit) is large and only admins use it.
+const MyQuoteRequests = React.lazy(() => import('./QuoteRequests/MyQuoteRequests')); // Release V9 · FIT quote requests
+const OperationsQuotePage = React.lazy(() => import('./OperationsQuotes/OperationsQuotePage')); // Release V9 · one request, from a notification or email
 const EmailCommunication = React.lazy(() => import('./EmailCommunicationScreens/EmailCommunication'));
 const PermissionMapping = React.lazy(() => import('./RBACSystemScreens/PermissionMapping')); // Release V8
 const CallOutreach = React.lazy(() => import('./CallOutreach/CallOutreach')); // Release V8 · Call Outreach
@@ -61,6 +65,8 @@ const OutreachResultsDetail = React.lazy(() => import('./CallOutreach/OutreachDe
 
 
 const BYPASS_CONTEXT_WRAPPER = true;
+
+rememberOpenedPage(); // Release V9 · a quote opened from an email is shown after the login
 
 const ContextShell = ({ children }) => {
   if (BYPASS_CONTEXT_WRAPPER) {
@@ -236,32 +242,13 @@ export default function App() {
   // SIGNALR
   // =========================================================
 
+  // Release V9 · Live notifications: connected while a user is logged in, with that user's current login
+  const liveUserId = user?.isLoggedIn ? user.user?.userId : null;
   useEffect(() => {
-
-    const startSignalR = async () => {
-
-      try {
-
-        await SignalRService.startConnection();
-
-        console.log(
-          "✅ SignalR started globally"
-        );
-
-      } catch (err) {
-
-        console.error(
-          "🚫 SignalR start failed",
-          err
-        );
-
-      }
-
-    };
-
-    startSignalR();
-
-  }, []);
+    if (!liveUserId) return undefined;
+    SignalRService.start(() => JSON.parse(sessionStorage.getItem("loggedInUser") || "null")?.token || "");
+    return () => { SignalRService.stop(); };
+  }, [liveUserId]);
 
 
   // =========================================================
@@ -529,6 +516,27 @@ export default function App() {
                     element={
                       <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading Email Communication...</div>}>
                         <EmailCommunication />
+                      </React.Suspense>
+                    }
+                  />
+
+                  {/* =========================================
+                      My quote requests (Release V9; opened from the dashboard)
+                      ========================================= */}
+
+                  <Route
+                    path='/MyQuoteRequests'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading your quote requests...</div>}>
+                        <QuoteModuleOnly><MyQuoteRequests /></QuoteModuleOnly>
+                      </React.Suspense>
+                    }
+                  />
+                  <Route
+                    path='/OperationsQuote/:id'
+                    element={
+                      <React.Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading the quote request...</div>}>
+                        <QuoteModuleOnly><OperationsQuotePage /></QuoteModuleOnly>
                       </React.Suspense>
                     }
                   />

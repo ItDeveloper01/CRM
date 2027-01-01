@@ -106,309 +106,88 @@
 import * as signalR from "@microsoft/signalr";
 import config from "./config";
 
+const RECONNECT_MS = [0, 2000, 5000, 10000]; // then every 30 seconds
+const RETRY_MS = 30000;
+
+// One live connection for the logged in user. Handlers stay registered whatever the state of the connection.
 class SignalRService {
 
   static connection = null;
-  static isStarting = false;
-  static handlersQueue = [];
+  static handlers = [];
+  static connectedListeners = new Set();
+  static retryTimer = null;
+  static tail = Promise.resolve(); // starts and stops run one after the other
 
-  static async startConnection(token) {
-
-    if (
-      this.connection &&
-      this.connection.state === signalR.HubConnectionState.Connected
-    ) {
-      console.log("♻️ Reusing SignalR connection");
-      return this.connection;
-    }
-
-    if (this.isStarting) {
-      console.log("⏳ SignalR already starting...");
-      return this.connection;
-    }
-
-    console.log("🚀 Creating SignalR connection...");
-    this.isStarting = true;
-
-    try {
-
+  /** getToken: read at every (re)connect, so a renewed login is used. */
+  static start(getToken) {
+    return this.enqueue(async () => {
+      await this.close();
       this.connection = new signalR.HubConnectionBuilder()
         .withUrl(config.notificationUrl, {
-          accessTokenFactory: () => token,
+          accessTokenFactory: getToken,
           transport:
             signalR.HttpTransportType.WebSockets |
             signalR.HttpTransportType.LongPolling,
         })
-        .withAutomaticReconnect([0, 2000, 5000, 10000])
-        .configureLogging(signalR.LogLevel.Information)
+        .withAutomaticReconnect({
+          nextRetryDelayInMilliseconds: ({ previousRetryCount }) => RECONNECT_MS[previousRetryCount] ?? RETRY_MS,
+        })
+        .configureLogging(signalR.LogLevel.Warning)
         .build();
+      this.handlers.forEach(({ event, handler }) => this.connection.on(event, handler));
+      this.connection.onreconnected(() => this.reportConnected());
+      await this.tryStart(this.connection);
+    });
+  }
 
+  static stop() {
+    return this.enqueue(() => this.close());
+  }
 
+  /** Called at every connect, to fetch what was missed. Returns the function to stop it. */
+  static onConnected(listener) {
+    this.connectedListeners.add(listener);
+    return () => this.connectedListeners.delete(listener);
+  }
 
-      this.connection.onclose(() => console.warn("⚠️ SignalR connection closed") );
-      this.connection.onreconnecting(() => console.log("🔄 SignalR reconnecting...") );
-      this.connection.onreconnected(() => console.log("✅ SignalR reconnected"));
+  static safeOn(event, handler) {
+    if (this.handlers.some((h) => h.event === event && h.handler === handler)) return;
+    this.handlers.push({ event, handler });
+    this.connection?.on(event, handler);
+  }
 
-      console.log("⏳ Starting SignalR...");
-          await this.connection.start();
+  static safeOff(event, handler) {
+    this.handlers = this.handlers.filter((h) => !(h.event === event && h.handler === handler));
+    this.connection?.off(event, handler);
+  }
 
-        console.log("✅ SignalR Connected");
+  static enqueue(action) {
+    this.tail = this.tail.then(action).catch((err) => console.error("SignalR:", err));
+    return this.tail;
+  }
 
-      // 🌐 Register queued handlers
-      this.handlersQueue.forEach(({ event, handler }) => {
-        debugger;
-        this.connection.on(event, handler);
-        console.log(`🎯 Handler activated for "${event}"`);
-      });
-
-      this.handlersQueue = [];
-
+  static async tryStart(connection) {
+    try {
+      await connection.start();
+      this.reportConnected();
     } catch (err) {
-
-      console.error("🔥 SignalR start failed:", err);
-      this.connection = null;
-
-    } finally {
-
-      this.isStarting = false;
-
+      console.warn("SignalR could not connect, trying again later:", err?.message);
+      this.retryTimer = setTimeout(() => {
+        if (this.connection === connection) this.enqueue(() => (this.connection === connection ? this.tryStart(connection) : undefined));
+      }, RETRY_MS);
     }
-
-    return this.connection;
   }
 
-  // 🌐 Safe event registration
-  static safeOn(eventName, handler) {
- debugger;
-
-    console.log("**********************************************************");
-    console.log(`🔍 Attempting to register handler for "${eventName}"`);
-    console.log("Current connection state:", this.connection ? this.connection.state : "No connection");
-    console.log("Is starting:", this.isStarting);
-    console.log("Handlers queue length:", this.handlersQueue.length);
-    console.log("Existing handlers for event:", this.connection ? this.connection._callbacks[eventName] : "No connection");
-    console.log("**********************************************************");
-    if (!this.connection) {
-
-      console.log(`⏳ Queuing handler for "${eventName}"`);
-  
-      this.handlersQueue = this.handlersQueue.filter(
-      h => !(h.event === eventName && h.handler === handler)
-    );
-      this.handlersQueue.push({
-        event: eventName,
-        handler: handler,
-      });
-
-      return;
-    }
-
-    this.connection.off(eventName,handler); // prevent duplicates
-    this.connection.on(eventName, handler);
-
-    console.log(`🎯 Handler registered for "${eventName}"`);
+  static async close() {
+    clearTimeout(this.retryTimer);
+    const connection = this.connection;
+    this.connection = null;
+    await connection?.stop();
   }
 
-  static safeOff(eventName, handler) {
-    debugger;
-    console.log("++==++==++==++==++==++==++==++==++==++==++==++==++==++==++==++");
-    console.log(`🔍 Attempting to remove handler for "${eventName}"`);
-    console.log("Current connection state:", this.connection ? this.connection.state : "No connection");
-    console.log("Handlers queue length:", this.handlersQueue.length);
-    console.log("++==++==++==++==++==++==++==++==++==++==++==++==++==++==++==++");
-    if (!this.connection) return;
-
-    this.connection.off(eventName, handler);
-
-    console.log(`🧹 Handler removed for "${eventName}"`);
+  static reportConnected() {
+    this.connectedListeners.forEach((listener) => listener());
   }
-
 }
 
 export default SignalRService;
-// import * as signalR from "@microsoft/signalr";
-// import config from "./config";
-
-// class SignalRService {
-//   static connection = null;
-//   static isStarting = false;
-
-//   static async startConnection(token) {
-
-//     // ♻️ Reuse connection if already connected
-//     if (
-//       this.connection &&
-//       this.connection.state === signalR.HubConnectionState.Connected
-//     ) {
-//       console.log("♻️ Reusing existing SignalR connection");
-//       return this.connection;
-//     }
-
-//     // ⏳ If another component already starting it
-//     if (this.isStarting) {
-//       console.log("⏳ SignalR already starting, waiting...");
-//       while (this.isStarting) {
-//         await new Promise((r) => setTimeout(r, 100));
-//       }
-//       return this.connection;
-//     }
-
-//     console.log("🚀 Creating SignalR connection...");
-//     this.isStarting = true;
-
-//     try {
-
-//       this.connection = new signalR.HubConnectionBuilder()
-//         .withUrl(config.notificationUrl, {
-//           accessTokenFactory: () => token,
-
-//           // 🌐 Helps avoid negotiation issues
-//           transport:
-//             signalR.HttpTransportType.WebSockets |
-//             signalR.HttpTransportType.LongPolling,
-//         })
-
-//         .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-
-//         .configureLogging(signalR.LogLevel.Information)
-
-//         .build();
-
-//       // lifecycle logs
-//       this.connection.onclose((err) => {
-//         console.warn("⚠️ SignalR connection closed", err);
-//       });
-
-//       this.connection.onreconnecting(() => {
-//         console.log("🔄 SignalR reconnecting...");
-//       });
-
-//       this.connection.onreconnected(() => {
-//         console.log("✅ SignalR reconnected");
-//       });
-
-//       console.log("⏳ Starting SignalR...");
-//       await this.connection.start();
-
-//       console.log("✅ SignalR Connected");
-
-//     } catch (err) {
-//       console.error("🔥 SignalR start failed:", err);
-//       this.connection = null;
-//     } finally {
-//       this.isStarting = false;
-//     }
-
-//     return this.connection;
-//   }
-
-//   // Register event safely
-//   static safeOn(eventName, handler) {
-//     if (!this.connection) {
-//       console.warn(`⚠️ Cannot register "${eventName}", connection not ready`);
-//       return;
-//     }
-
-//     // remove duplicate handlers first
-//     this.connection.off(eventName, handler);
-
-//     this.connection.on(eventName, handler);
-
-//     debugger;
-
-//     console.log(`🎯 Handler registered for "${eventName}"`);
-//   }
-
-//   // Unregister event safely
-//   static safeOff(eventName, handler) {
-//     if (!this.connection) return;
-
-//     this.connection.off(eventName, handler);
-
-//     console.log(`🧹 Handler removed for "${eventName}"`);
-//   }
-
-//   static async stopConnection() {
-//     if (!this.connection) return;
-
-//     try {
-//       await this.connection.stop();
-//       console.log("🧹 SignalR stopped");
-//     } catch (err) {
-//       console.error("SignalR stop error:", err);
-//     }
-
-//     this.connection = null;
-//   }
-// }
-
-// export default SignalRService;
-// class SignalRService {
-
-
-//   static connection = null;
-//   static isStarting = false;
-
-//   static async startConnection(token) {
-//     // ♻️ Reuse existing connection if already started
-//     if (this.connection && this.connection.state === signalR.HubConnectionState.Connected) {
-//       console.log("♻️ Reusing existing SignalR connection");
-//       return this.connection;
-//     }
-
-//     if (this.isStarting) {
-//       console.log("⏳ SignalR connection is already starting, waiting...");
-//       // wait until connection is ready
-//       while (this.isStarting) {
-//         await new Promise((res) => setTimeout(res, 100));
-//       }
-//       return this.connection;
-//     }
-
-//     console.log("🚀 Creating new SignalR connection...");
-//     this.isStarting = true;
-
-//     this.connection = new signalR.HubConnectionBuilder()
-//       .withUrl(config.notificationUrl, {
-//         accessTokenFactory: () => token,
-//       })
-//       .withAutomaticReconnect()
-//       .configureLogging(signalR.LogLevel.Information)
-//       .build();
-
-//     // optional: handle connection closed
-//     this.connection.onclose((err) => {
-//       console.warn("⚠️ SignalR connection closed", err);
-//     });
-
-//     try {
-//       console.log("⏳ Starting SignalR connection...");
-//       await this.connection.start();
-//       console.log("✅ SignalR connected");
-//     } catch (err) {
-//       console.error("🔥 SignalR connection error:", err);
-//       this.connection = null; // reset so retry works
-//     } finally {
-//       this.isStarting = false;
-//     }
-
-//     return this.connection;
-//   }
-
-//   static safeOn(eventName, handler) {
-//     if (!this.connection) {
-//       console.warn(`⚠️ Cannot register handler "${eventName}", connection not ready`);
-//       return;
-//     }
-//     this.connection.on(eventName, handler);
-//     console.log(`🎯 Registered handler for "${eventName}"`);
-//   }
-
-//   static safeOff(eventName, handler) {
-//     if (!this.connection) return;
-//     this.connection.off(eventName, handler);
-//     console.log(`🧹 Unregistered handler for "${eventName}"`);
-//   }
-// }
-
-// export default SignalRService;
