@@ -100,23 +100,23 @@ export function PhotoUploadComponent({
 
                 <div className="w-32 h-32 rounded-full overflow-hidden border flex items-center justify-center bg-gray-200">
 
-                    {photoSrc ? (
-                        <img
-                            src={photoSrc}
-                            alt="User Avatar"
-                            className="w-full h-full object-cover"
-                            onLoad={() => {
-            console.log("Profile image loaded:", photoSrc);
+    {photoSrc ? (
+    <img
+        src={photoSrc}
+        alt="User Avatar"
+        className="w-full h-full object-cover"
+        onLoad={() => {
+            console.log("Profile photo loaded successfully");
         }}
-        onError={() => {
-            console.log("Profile image failed:", photoSrc);
+        onError={(e) => {
+            console.error("Profile photo failed to load:", e);
         }}
-                        />
-                    ) : (
-                        <span className="text-gray-600">
-                            Photo
-                        </span>
-                    )}
+    />
+) : (
+    <span className="text-gray-600">
+        Photo
+    </span>
+)}
 
                 </div>
 
