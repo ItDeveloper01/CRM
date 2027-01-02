@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import logo from "./logo.svg";
 import { LogOut, Settings, User, Bell, Check, Menu } from "lucide-react";
 import { useGetSessionUser } from "./SessionContext";
@@ -9,13 +9,22 @@ import config from "./config";
 import { NOTIFICATION_COLORS } from "./Constants";
 import UpdateLeadsModal from "./UpdateLeadsModal";
 import { getEmptyLeadObj } from "./Model/LeadModel";
+import SignalRService from "./SignalRService";
+import NotificationPopups from "./Notifications/NotificationPopups";
+import {
+  addNotification, clearNotifications, isQuoteOnScreen, loadNotifications, markNotificationRead, quoteRoute, useNotifications,
+} from "./Notifications/notificationStore";
+
+const MAX_POPUPS = 3;
+const REFRESH_MS = 120000; // also finds what could not be sent live
 
 export default function Navbar({ auth, setAuth }) {
 
   const [open, setOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const notifications = useNotifications(); // Release V9 · shared with the quote screens
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const [popups, setPopups] = useState([]);
    const [modalOpen, setModalOpen] = useState(false);
    const [selectedLead, setSelectedLead] = useState(getEmptyLeadObj());
    const [viewMode, setViewMode] = useState("view"); // "view" or "edit"
@@ -23,13 +32,12 @@ export default function Navbar({ auth, setAuth }) {
   const dropdownRef = useRef(null);
   const notifRef = useRef(null);
 
-  const { logout, setUser } = useGetSessionUser();
+  const { user: sessionUser, logout, setUser } = useGetSessionUser();
   const navigate = useNavigate();
 
   const storedUser = sessionStorage.getItem("loggedInUser");
   const loggedInUser = storedUser ? JSON.parse(storedUser) : null;
 
-  const getNotificationURL = config.apiUrl + "/Notification/GetNotifications";
   const getLeadsForEditAsPerNotificationAPI = config.apiUrl + "/TempLead/GetLeadsAsPerNotification";
   const [profilePhotoSrc, setProfilePhotoSrc] = useState(null);
 
@@ -67,34 +75,51 @@ export default function Navbar({ auth, setAuth }) {
     loggedInUser?.user?.userId?.charAt(0).toUpperCase() || "G";
 
   // 🔹 Load Notifications
+  // Release V9 · Live notifications: the bell follows by itself
+  const userId = loggedInUser?.user?.userId;
+  const token = sessionUser?.token || loggedInUser?.token;
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
+
   useEffect(() => {
-    if (!loggedInUser?.user?.userId) return;
-    loadNotifications();
-  }, []);
-
-  const loadNotifications = async () => {
-    try {
-      const res = await axios.get(getNotificationURL, {
-        params: { userId: loggedInUser?.user.userId },
-        headers: {
-          Authorization: `Bearer ${loggedInUser.token}`
-        }
-      });
-
-      const data = res.data;
-
-      if (Array.isArray(data)) {
-        setNotifications(data);
-        setUnreadCount(data.filter(x => !x.isRead).length);
-      } else {
-        setNotifications([]);
+    if (!userId) return undefined;
+    const load = () => loadNotifications(userId, tokenRef.current);
+    const loadWhenVisible = () => { if (document.visibilityState === "visible") load(); };
+    const onArrived = (notification) => {
+      if (addNotification(notification) && !isQuoteOnScreen(notification)) {
+        setPopups((shown) => [notification, ...shown].slice(0, MAX_POPUPS));
       }
-    } catch (err) {
-      console.error("Error loading notifications", err);
-    }
+    };
+    load();
+    SignalRService.safeOn("ReceiveNotification", onArrived);
+    const stopListening = SignalRService.onConnected(load); // what arrived while the connection was lost
+    document.addEventListener("visibilitychange", loadWhenVisible);
+    const timer = setInterval(loadWhenVisible, REFRESH_MS);
+    return () => {
+      SignalRService.safeOff("ReceiveNotification", onArrived);
+      stopListening();
+      document.removeEventListener("visibilitychange", loadWhenVisible);
+      clearInterval(timer);
+      clearNotifications(); // the next user of this tab may be another one
+    };
+  }, [userId]);
+
+  const closePopup = useCallback((notification) => setPopups((shown) => shown.filter((n) => n !== notification)), []);
+
+  const openPopup = (notification) => {
+    closePopup(notification);
+    leadDeatilsClicked(notification);
   };
 
 const leadDeatilsClicked = (notification) => {
+  // Release V9 · a quote request opens its conversation, not the lead form
+  const route = quoteRoute(notification);
+  if (route) {
+    markNotificationRead(notification, tokenRef.current).catch(() => {}); // stays unread in the bell
+    setNotifOpen(false);
+    navigate(route);
+    return;
+  }
   if (notification.leadID) {
     markAsRead(notification);
     
@@ -118,28 +143,8 @@ const leadDeatilsClicked = (notification) => {
     if (notification.isRead) return;
 
     try {
-      await axios.post(
-        config.apiUrl + "/Notification/MarkAsRead",
-        null,
-        {
-          params: { notificationId: notification.notificationId },
-          headers: {
-            Authorization: `Bearer ${loggedInUser.token}`
-          }
-        }
-      );
+      await markNotificationRead(notification, tokenRef.current);
 
-      setNotifications(prev =>
-        prev.map(n =>
-          n.notificationId === notification.notificationId
-            ? { ...n, isRead: true }
-            : n
-        )
-      );
-
-      setUnreadCount(prev => prev > 0 ? prev - 1 : 0);
-
-      // Optional: Navigate to Lead
       if (notification.leadID) {
 
         fetchLeadForEdit(notification);
@@ -160,7 +165,7 @@ const leadDeatilsClicked = (notification) => {
       notification, // send entire object in body
       {
         headers: {
-          Authorization: `Bearer ${loggedInUser.token}`
+          Authorization: `Bearer ${tokenRef.current}`
         }
       }
     );
@@ -247,7 +252,7 @@ const leadDeatilsClicked = (notification) => {
             className="cursor-pointer relative"
             onClick={() => setNotifOpen(!notifOpen)}
           >
-            <Bell size={22} />
+            <Bell size={22} aria-label={`Notifications, ${unreadCount} unread`} />
 
             {unreadCount > 0 && (
               <span
@@ -348,6 +353,8 @@ const leadDeatilsClicked = (notification) => {
 </div>
 
       </div>
+
+      <NotificationPopups popups={popups} onOpen={openPopup} onClose={closePopup} />
 
       <UpdateLeadsModal
         isOpen={modalOpen}

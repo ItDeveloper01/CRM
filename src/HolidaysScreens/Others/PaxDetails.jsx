@@ -2,49 +2,69 @@ import React, { useState, useEffect } from "react";
 import { getEmptyPaxDetailsObj } from "../../Model/HolidayLeadObj";
 import axios from "axios";
 import config from "../../config";
+import { ChildAges, InfantBirthDates } from "./PaxAges";
+import {
+  MIN_CHILD_AGE, MAX_CHILD_AGE, getPaxChildren, getPaxInfants, validatePaxAges,
+} from "../../Validations/PaxAgeValidation";
 
+const MAX_COUNT = 99;
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
+const inlineLabel = "text-sm text-gray-700 whitespace-nowrap";
+const selectClass =
+  "w-full h-9 sm:h-8 rounded-md border border-gray-300 bg-white px-2 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-700";
+const stepButtonClass =
+  "w-9 sm:w-7 h-full shrink-0 text-lg leading-none text-gray-700 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 disabled:text-gray-300 disabled:hover:bg-transparent";
 
-// ======================
-// 🧩 REUSABLE UI
-// ======================
-function InputBox({ label, value, onChange }) {
+// − number + : the number can also be typed
+function CountStepper({ id, label, value, onChange, isViewMode }) {
+  const count = Number(value) || 0;
+  const setCount = (next) => onChange(Math.min(MAX_COUNT, Math.max(0, next)));
   return (
-    <div className="min-w-[100px]">
-      <label className="text-xs text-gray-500">{label}</label>
+    <div className="inline-flex shrink-0 items-center h-9 sm:h-8 rounded-md border border-gray-300 bg-white overflow-hidden">
+      <button type="button" aria-label={`Fewer: ${label}`} disabled={isViewMode || count === 0}
+        onClick={() => setCount(count - 1)} className={stepButtonClass}>−</button>
       <input
-        type="number"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full border rounded px-2 py-1"
+        id={id}
+        type="text"
+        inputMode="numeric"
+        disabled={isViewMode}
+        value={count}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setCount(Number(e.target.value.replace(/\D/g, "")) || 0)}
+        className="w-9 sm:w-8 h-full text-center text-sm font-semibold bg-transparent outline-none focus:bg-blue-50"
       />
+      <button type="button" aria-label={`More: ${label}`} disabled={isViewMode || count === MAX_COUNT}
+        onClick={() => setCount(count + 1)} className={stepButtonClass}>+</button>
     </div>
   );
 }
 
-function SelectBox({ label, value, onChange, options = [], disabled }) {
+function CountLabel({ id, label, hint }) {
   return (
-    <div className="min-w-[140px]">
-      <label className="text-xs text-gray-500">{label}</label>
-      <select
-        disabled={disabled}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full border rounded px-2 py-1"
-      >
-        <option value="">Select</option>
-        {options.map(opt => (
-          <option key={opt.id} value={opt.id}>
-            {opt.name}
-          </option>
-        ))}
-      </select>
+    <label htmlFor={id} className="min-w-0 leading-tight sm:leading-8">
+      <span className="block sm:inline text-sm font-medium text-gray-800">{label}</span>{" "}
+      <span className="text-xs text-gray-500 whitespace-nowrap">{hint}</span>
+    </label>
+  );
+}
+
+// One traveller type: name, count, and its ages beside it (below it on phones)
+function TravellerRow({ id, label, hint, value, onChange, isViewMode, children }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[200px_auto_minmax(0,1fr)] gap-x-3 sm:gap-x-4 gap-y-2 items-center sm:items-start px-3 sm:px-4 py-2 sm:py-1 border-t border-gray-100">
+      <CountLabel id={id} label={label} hint={hint} />
+      <CountStepper id={id} label={label} value={value} onChange={onChange} isViewMode={isViewMode} />
+      {Number(value) > 0 && children && (
+        <div className="col-span-2 sm:col-span-1 min-w-0 grid grid-cols-[repeat(auto-fill,minmax(6.1rem,1fr))] sm:flex sm:flex-wrap gap-2">{children}</div>
+      )}
     </div>
   );
 }
 
 // ✅ NEW: PAX Component (isolated & reusable)
-export function PaxDetails({ holidayLeadObj, setHolidayLeadObj }) {
+// agesError: set by the form when a save was refused because of the ages (Release V9)
+export function PaxDetails({ holidayLeadObj, setHolidayLeadObj, isViewMode, areAgesRequired, agesError, travelDate }) {
 
   // ======================
   // 🔥 MOCK API LAYER (same file)
@@ -83,6 +103,10 @@ export function PaxDetails({ holidayLeadObj, setHolidayLeadObj }) {
   };
 
   const [isPaxOpen, setIsPaxOpen] = useState(true);
+
+  useEffect(() => {
+    if (agesError) setIsPaxOpen(true); // the messages must be visible
+  }, [agesError]);
 
   // ======================
   // 🔥 DROPDOWN STATES (NEW)
@@ -151,6 +175,10 @@ export function PaxDetails({ holidayLeadObj, setHolidayLeadObj }) {
       ...prev,
       paxDetails: {
         ...paxDetailsObj,
+        // exactly one record per child / infant counted; the state keeps the others, so an age is
+        // not lost while a count is being retyped
+        children: getPaxChildren(paxDetailsObj),
+        infantDetails: getPaxInfants(paxDetailsObj),
         totalPax: paxCount
       }
     }));
@@ -169,314 +197,192 @@ export function PaxDetails({ holidayLeadObj, setHolidayLeadObj }) {
 
   };
 
+  // ======================
+  // Release V9 · Pax ages
+  // ======================
+  const children = getPaxChildren(paxDetailsObj);
+  const childrenWithBed = children.filter((c) => c.withBed);
+  const childrenWithoutBed = children.filter((c) => !c.withBed);
+  const infants = getPaxInfants(paxDetailsObj);
 
+  // Worked out from what is on screen now, so a message goes away as soon as its field is filled
+  const ageErrors = validatePaxAges(paxDetailsObj, areAgesRequired && Boolean(agesError)) || { children: {}, infants: {} };
+  // The errors are numbered over all children, "with bed" first
+  const withoutBedErrors = childrenWithoutBed.map((_, i) => ageErrors.children[childrenWithBed.length + i]);
 
-return (
-  <div className="mt-4 w-full min-w-0 rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+  const setChildAge = (position, age) =>
+    updateField("children", children.map((c, i) => (i === position ? { ...c, age } : c)));
+  const setBirthDate = (position, dateOfBirth) =>
+    updateField("infantDetails", infants.map((inf, i) => (i === position ? { ...inf, dateOfBirth } : inf)));
 
-    {/* HEADER */}
-    <div
-      onClick={() => setIsPaxOpen((prev) => !prev)}
-      className="flex justify-between items-center px-4 py-2 bg-gray-100 hover:bg-gray-50 cursor-pointer transition-all border-b"
+  const adultCount = Number(paxDetailsObj.noOfAdults || 0) + Number(paxDetailsObj.noOfExtraAdults || 0);
+  const summary = [
+    adultCount > 0 && plural(adultCount, "adult", "adults"),
+    children.length > 0 && plural(children.length, "child", "children"),
+    infants.length > 0 && plural(infants.length, "infant", "infants"),
+  ].filter(Boolean).join(", ");
+
+  const childHint = `${MIN_CHILD_AGE}-${MAX_CHILD_AGE} yrs`;
+  const countRow = (key, label, hint, fields) => (
+    <TravellerRow
+      id={`pax-${key}`}
+      label={label}
+      hint={hint}
+      value={paxDetailsObj[key]}
+      onChange={(count) => updateField(key, count)}
+      isViewMode={isViewMode}
     >
-      <div className="flex items-center gap-2">
-        <span className="font-semibold text-sm text-gray-800">
-          PAX Details
-        </span>
+      {fields}
+    </TravellerRow>
+  );
 
-        {paxCount > 0 && (
-          <span className="text-[11px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-medium">
-            {paxCount}
+  return (
+    <div className="mt-4 w-full min-w-0 rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+
+      {/* HEADER */}
+      <button
+        type="button"
+        aria-expanded={isPaxOpen}
+        onClick={() => setIsPaxOpen((prev) => !prev)}
+        className="w-full flex justify-between items-center gap-3 px-3 sm:px-4 py-1.5 bg-gray-100 hover:bg-gray-50 text-left"
+      >
+        <span className="font-semibold text-sm text-gray-800 shrink-0">PAX Details</span>
+        <span className="flex items-center gap-3 min-w-0 text-sm text-gray-600 text-right">
+          <span>
+            {paxCount > 0 ? <><span className={isPaxOpen ? "hidden sm:inline" : ""}>{summary} · </span><span className="font-semibold text-gray-800">Total {paxCount}</span></> : "No travellers yet"}
           </span>
-        )}
-      </div>
-
-      <div className="flex items-center gap-2">
-        {paxCount > 0 && !isPaxOpen && (
-          <span className="w-3 h-3 bg-green-500 rounded-full animate-pulse shadow-[0_0_7px_rgba(34,197,94,0.9)]"></span>
-        )}
-
-        <span className="text-xs">
-          {isPaxOpen ? "▲" : "▼"}
+          <span aria-hidden="true" className="text-xs">{isPaxOpen ? "▲" : "▼"}</span>
         </span>
-      </div>
-    </div>
+      </button>
 
-    {/* BODY */}
-    <div
-      className={`transition-all duration-300 overflow-hidden
-        ${isPaxOpen ? "max-h-[1000px] opacity-100" : "max-h-0 opacity-0"}
-      `}
-    >
-      <div className="border-t border-gray-100 px-4 lg:px-5 py-3 bg-gradient-to-br from-white to-blue-50/30">
-
-        {/* PAX GRID */}
-        <div
-          className="
-            grid
-            grid-cols-2
-            sm:grid-cols-4
-            lg:grid-cols-9
-            gap-x-3
-            gap-y-2
-            pb-0
-          "
-        >
-
-          {/* Adults */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block">
-              Adults
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              value={paxDetailsObj.noOfAdults}
-              onChange={(e) =>
-                updateField("noOfAdults", Number(e.target.value) || 0)
-              }
-              className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-sm text-center shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
+      {/* BODY */}
+      <div className={isPaxOpen ? "" : "hidden"}>
+        {/* Both adult counts on one row; on phones each name is above its count */}
+        <div className="grid grid-cols-2 sm:grid-cols-[200px_auto_minmax(0,1fr)] gap-x-3 sm:gap-x-4 items-start px-3 sm:px-4 py-2 sm:py-1 border-t border-gray-100">
+          <div className="flex flex-col items-start gap-1 sm:contents">
+            <CountLabel id="pax-noOfAdults" label="Adults" hint={`${MAX_CHILD_AGE + 1}+ yrs`} />
+            <CountStepper id="pax-noOfAdults" label="Adults" value={paxDetailsObj.noOfAdults}
+              onChange={(count) => updateField("noOfAdults", count)} isViewMode={isViewMode} />
           </div>
-
-          {/* Extra Adults */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block whitespace-nowrap">
-              Extra Adults
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              value={paxDetailsObj.noOfExtraAdults}
-              onChange={(e) =>
-                updateField("noOfExtraAdults", Number(e.target.value) || 0)
-              }
-              className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-sm text-center shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Child W Bed */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block whitespace-nowrap">
-              Child W/ Bed
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              value={paxDetailsObj.noOfChildrenWithBed}
-              onChange={(e) =>
-                updateField(
-                  "noOfChildrenWithBed",
-                  Number(e.target.value) || 0
-                )
-              }
-              className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-sm text-center shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Child WO Bed */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block whitespace-nowrap">
-              Child W/O Bed
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              value={paxDetailsObj.noOfChildrenWithoutBed}
-              onChange={(e) =>
-                updateField(
-                  "noOfChildrenWithoutBed",
-                  Number(e.target.value) || 0
-                )
-              }
-              className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-sm text-center shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Infants */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block">
-              Infants
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              value={paxDetailsObj.infants}
-              onChange={(e) =>
-                updateField("infants", Number(e.target.value) || 0)
-              }
-              className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-sm text-center shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Rooms */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block">
-              Rooms
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              value={paxDetailsObj.noOfRooms}
-              onChange={(e) =>
-                updateField("noOfRooms", Number(e.target.value) || 0)
-              }
-              className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-sm text-center shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            />
-          </div>
-
-          {/* Room Type */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block">
-              Room Type
-            </label>
-
-            <select
-              value={paxDetailsObj.roomType}
-              onChange={(e) =>
-                updateField("roomType", Number(e.target.value) || null)
-              }
-              className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-xs shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            >
-              <option value="">Select</option>
-
-              {roomTypes.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Hotel Type */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block">
-              Hotel Type
-            </label>
-
-            <select
-              value={paxDetailsObj.hotelType}
-              onChange={(e) =>
-                updateField("hotelType", Number(e.target.value) || null)
-              }
-              className="w-full h-[36px] rounded-lg border border-gray-200 bg-white px-2 text-xs shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-            >
-              <option value="">Select</option>
-
-              {hotelTypes.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Total */}
-          <div className="min-w-0">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block">
-              Total
-            </label>
-
-            <div className="h-[36px] rounded-lg bg-gradient-to-r from-blue-500 to-indigo-500 flex items-center justify-center text-white text-sm font-bold shadow-md">
-              {paxCount}
+          <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-start sm:gap-4">
+            <div className="flex w-[110px] sm:contents">
+            <CountLabel id="pax-noOfExtraAdults" label="Extra adults" hint="extra bed" />
             </div>
+            <CountStepper id="pax-noOfExtraAdults" label="Extra adults" value={paxDetailsObj.noOfExtraAdults}
+              onChange={(count) => updateField("noOfExtraAdults", count)} isViewMode={isViewMode} />
           </div>
         </div>
+        {countRow("noOfChildrenWithBed", "Child with bed", childHint,
+          <ChildAges
+            idPrefix="pax-child-with-bed"
+            groupLabel="Child with bed"
+            children={childrenWithBed}
+            errors={ageErrors.children}
+            isRequired={areAgesRequired}
+            isViewMode={isViewMode}
+            onChange={setChildAge}
+          />)}
+        {countRow("noOfChildrenWithoutBed", "Child without bed", childHint,
+          <ChildAges
+            idPrefix="pax-child-without-bed"
+            groupLabel="Child without bed"
+            children={childrenWithoutBed}
+            errors={withoutBedErrors}
+            isRequired={areAgesRequired}
+            isViewMode={isViewMode}
+            onChange={(index, age) => setChildAge(childrenWithBed.length + index, age)}
+          />)}
+        {countRow("infants", "Infants", `under ${MIN_CHILD_AGE} yrs`,
+          <InfantBirthDates
+            idPrefix="pax-infant-dob"
+            infants={infants}
+            errors={ageErrors.infants}
+            isRequired={areAgesRequired}
+            isViewMode={isViewMode}
+            travelDate={travelDate}
+            onChange={setBirthDate}
+          />)}
 
-        {/* ADDITIONAL PAX INFORMATION */}
-        <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-2 border-t border-gray-200 pt-3">
+        {/* ROOMS AND SPECIAL CASES */}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:flex sm:flex-wrap items-center gap-x-3 sm:gap-x-5 gap-y-2 sm:gap-y-1.5 border-t border-gray-200 bg-gray-50/60 px-3 sm:px-4 py-2 sm:py-1.5">
+          <div className="contents sm:flex items-center gap-2">
+            <label htmlFor="pax-rooms" className={inlineLabel}>Rooms</label>
+            <div className="flex justify-end"><CountStepper id="pax-rooms" label="Rooms" value={paxDetailsObj.noOfRooms}
+              onChange={(count) => updateField("noOfRooms", count)} isViewMode={isViewMode} /></div>
+          </div>
 
-          {/* Senior Citizen */}
-          <label className="flex items-center gap-2 cursor-pointer h-[36px]">
+          <div className="contents sm:flex items-center gap-2 sm:w-[190px]">
+            <label htmlFor="pax-room-type" className={inlineLabel}>Room type</label>
+            <select
+              id="pax-room-type"
+              disabled={isViewMode}
+              value={paxDetailsObj.roomType || ""}
+              onChange={(e) => updateField("roomType", Number(e.target.value) || null)}
+              className={selectClass}
+            >
+              <option value="">Select</option>
+              {roomTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+
+          <div className="contents sm:flex items-center gap-2 sm:w-[190px]">
+            <label htmlFor="pax-hotel-type" className={inlineLabel}>Hotel type</label>
+            <select
+              id="pax-hotel-type"
+              disabled={isViewMode}
+              value={paxDetailsObj.hotelType || ""}
+              onChange={(e) => updateField("hotelType", Number(e.target.value) || null)}
+              className={selectClass}
+            >
+              <option value="">Select</option>
+              {hotelTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </div>
+
+          <div className="col-span-2 flex flex-wrap justify-between gap-x-3 sm:contents">
+          <label className="flex items-center gap-2 cursor-pointer h-8 text-sm text-gray-700 whitespace-nowrap">
             <input
               type="checkbox"
-              checked={paxDetailsObj.isSeniorCitizen}
-              onChange={(e) =>
-                updateField("isSeniorCitizen", e.target.checked)
-              }
+              disabled={isViewMode}
+              checked={Boolean(paxDetailsObj.isSeniorCitizen)}
+              onChange={(e) => updateField("isSeniorCitizen", e.target.checked)}
               className="accent-blue-600 h-4 w-4"
             />
-
-            <span className="text-xs font-medium text-gray-700 whitespace-nowrap">
-              Senior Citizen
-            </span>
+            Senior citizen
           </label>
 
-          {/* Differently Abled */}
-          <label className="flex items-center gap-2 cursor-pointer h-[36px]">
+          <label className="flex items-center gap-2 cursor-pointer h-8 text-sm text-gray-700 whitespace-nowrap">
             <input
               type="checkbox"
-              checked={paxDetailsObj.isDifferentAbled}
+              disabled={isViewMode}
+              checked={Boolean(paxDetailsObj.isDifferentAbled)}
               onChange={(e) => {
-                const isChecked = e.target.checked;
-
-                updateField("isDifferentAbled", isChecked);
-
-                if (!isChecked) {
-                  updateField("disabilityType", 0);
-                }
+                updateField("isDifferentAbled", e.target.checked);
+                if (!e.target.checked) updateField("disabilityType", 0);
               }}
               className="accent-blue-600 h-4 w-4"
             />
-
-            <span className="text-xs font-medium text-gray-700 whitespace-nowrap">
-              Differently Abled
-            </span>
+            Differently abled
           </label>
-
-          {/* Disability Type */}
-          <div className="w-full sm:w-[220px]">
-            <label className="text-[10px] font-medium text-gray-500 mb-0.5 block">
-              Disability Type
-            </label>
-
-            <select
-              disabled={!paxDetailsObj.isDifferentAbled}
-              value={paxDetailsObj.disabilityType || ""}
-              onChange={(e) =>
-                updateField(
-                  "disabilityType",
-                  Number(e.target.value) || 0
-                )
-              }
-              className={`
-                w-full
-                h-[36px]
-                rounded-lg
-                border
-                px-3
-                text-xs
-                shadow-sm
-                outline-none
-                ${
-                  paxDetailsObj.isDifferentAbled
-                    ? "border-gray-200 bg-white focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                    : "border-gray-100 bg-gray-100 text-gray-400"
-                }
-              `}
-            >
-              <option value="">Select</option>
-
-              {disabilityTypes.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
           </div>
 
+          {paxDetailsObj.isDifferentAbled && (
+            <div className="contents sm:flex items-center gap-2 sm:w-[240px]">
+              <label htmlFor="pax-disability-type" className={inlineLabel}>Disability type</label>
+              <select
+                id="pax-disability-type"
+                disabled={isViewMode}
+                value={paxDetailsObj.disabilityType || ""}
+                onChange={(e) => updateField("disabilityType", Number(e.target.value) || 0)}
+                className={selectClass}
+              >
+                <option value="">Select</option>
+                {disabilityTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </div>
+          )}
         </div>
       </div>
     </div>
-  </div>
-);
-
+  );
 }
-
-

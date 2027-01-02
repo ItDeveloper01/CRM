@@ -277,6 +277,10 @@ export const getEmptyPaxDetailsObj = () => {
 
     infants: 0,
 
+    // Release V9 · Pax ages
+    children: [],       // { withBed, age }
+    infantDetails: [],  // { dateOfBirth: "YYYY-MM-DD" }
+
     noOfRooms: 1,
 
     RoomType: 0,
@@ -476,7 +480,11 @@ export const HolidayLeadObject = {
 
     preferredTravelDateFlexibilityDays:null, // New field for travel date flexibility in days
 
-    fITDomRequestForQuotation:false, // New field for FIT Domestic Request for Quotation
+    fITDomRequestForQuotation:false, // Quote requested with this save, FIT Domestic or International
+
+    quoteChangeNote: "", // Release V9 · FIT quote requests: what changed since the last request
+
+    ftNumber: "", // Release V9 · FIT quote requests: given by the server, e.g. FT122026001
 
     // =====================================================
     // PAX

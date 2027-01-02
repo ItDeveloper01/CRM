@@ -250,7 +250,7 @@ import { useGetSessionUser } from "./SessionContext";
         <div>
             {/* <fieldset disabled={readOnly}> */}
             <div className="flex gap-3 flex-wrap">
-                <div className="flex-1">
+                <div className="flex-1 max-sm:min-w-[8.5rem]">
                     <label className="label-style">No of Travelers</label>
                     {isViewMode ? (
                         <ViewField value={carLeaddObj.noOfTravelers} />
@@ -274,7 +274,7 @@ import { useGetSessionUser } from "./SessionContext";
                         />
                     )}
                 </div>
-                <div className="flex-1 flex-col">
+                <div className="flex-1 flex-col max-sm:min-w-[8.5rem]">
                     <label className="label-style">Type of Vehicle</label>
                     {/* {isViewMode ? (
     <ViewSelect value={selectedVehicleType?.vehicleType || ""} />
@@ -309,7 +309,7 @@ import { useGetSessionUser } from "./SessionContext";
                         </select>
                     )}
                 </div>
-                <div className="flex-1 flex-col">
+                <div className="flex-1 flex-col max-sm:min-w-[8.5rem]">
                     <label className="label-style">Type of Duty</label>
                     <div>
                         {isViewMode ? (

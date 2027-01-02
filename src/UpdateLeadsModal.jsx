@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { X } from "lucide-react";
 import Leadgeneration from "./LeadsGeneration"; // your existing form component
 
-export default function UpdateLeadsModal({parent, isOpen, onClose, onSaveSuccess,  lead, mode ,viewAllLeads, isGenerateNewLeadAllowed}) {
+export default function UpdateLeadsModal({parent, isOpen, onClose, onSaveSuccess,  lead, mode ,viewAllLeads, isGenerateNewLeadAllowed, startWithQuoteRequest, returnTo}) { // the last two: Release V9 · Quote requests
  
   //alert(`Modal opened from: ${parent} \n viewAllLeads value is : ${viewAllLeads} \n isGenerateNewLeadAllowed value is : ${isGenerateNewLeadAllowed}`);
   useEffect(() => {
@@ -41,7 +41,7 @@ export default function UpdateLeadsModal({parent, isOpen, onClose, onSaveSuccess
         {/* <div className="p-4 overflow-y-auto flex-1 max-h-[calc(90vh-60px)]"> */}
         <div className="flex-1 w-full h-full p-4 overflow-y-auto">
           <Leadgeneration lead={lead}  onClose={onClose} onSaveSuccess={onSaveSuccess}  mode={mode} viewAllLeads={viewAllLeads} isGenerateNewLeadAllowed={isGenerateNewLeadAllowed} 
-           fullWidth={true}
+           fullWidth={true} startWithQuoteRequest={startWithQuoteRequest} returnTo={returnTo}
           />
         </div>
       </div>

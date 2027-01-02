@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import config from './config';
+import { takeRememberedPage } from './Notifications/afterLogin';
 import axios from 'axios';
 import { UserProvider } from './SessionContext';
 import { useGetSessionUser } from './SessionContext';
@@ -104,7 +105,7 @@ const handleLogin = async (e) => {
     // 4. Navigate to valid route
     // -------------------------------------------------------
 
-    navigate(BYPASS_CONTEXT_WRAPPER ? "/dashboard" : "/context");
+    navigate(takeRememberedPage() || (BYPASS_CONTEXT_WRAPPER ? "/dashboard" : "/context")); // Release V9 · a page opened from an email
 
   } catch (err) {
 

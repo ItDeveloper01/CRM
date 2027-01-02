@@ -437,7 +437,7 @@ debugger;
       console.log("Axios message data:", error);
       const message =
         error.response?.data?.errors ||
-        error.response?.data?.title ||
+        error.response?.data?.title || error.response?.data?.message ||
         error.message;
       //alert(`❌ Failed: ${JSON.stringify(message)}`);
       showMessage("Failed:"+ message, MESSAGE_TYPES.ERROR);
@@ -477,8 +477,9 @@ debugger;
 
     } catch (error) {
       console.error(error);
-      const message = error.response?.data?.errors || error.response?.data?.title || error.message;
+      const message = error.response?.data?.errors || error.response?.data?.title || error.response?.data?.message || error.message;
       showMessage (`❌ Failed: ${JSON.stringify(message)}`,MESSAGE_TYPES.ERROR);
+      throw error; // Release V9: a refused user was still reported as saved
     }
   };
 
@@ -509,7 +510,7 @@ debugger;
 
     } catch (error) {
       console.error(error);
-      const message = error.response?.data?.errors || error.response?.data?.title || error.message;
+      const message = error.response?.data?.errors || error.response?.data?.title || error.response?.data?.message || error.message;
       alert(`❌ Failed: ${JSON.stringify(message)}`);
     }
   };
@@ -534,7 +535,7 @@ debugger;
     } catch (error) {
       debugger;
       console.error(error);
-      const message = error.response?.data?.errors || error.response?.data?.title || error.message;
+      const message = error.response?.data?.errors || error.response?.data?.title || error.response?.data?.message || error.message;
       //alert(`❌ Failed: ${JSON.stringify(message)}`);
       showMessage(JSON.stringify(message), MESSAGE_TYPES.ERROR);
       throw error;
