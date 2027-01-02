@@ -64,57 +64,90 @@ export default function ProfileDisplay() {
                 const updatedPhotoUrl =
                     `${config.apiUrl}/Users/GetProfilePhoto?userId=${encodeURIComponent(userId)}&t=${Date.now()}`;
                 setPhotoPreview(updatedPhotoUrl);
+                console.log("Profile Photo URL:", updatedPhotoUrl);
             } else {
                 setPhotoPreview(null);
             }
         } catch (error) {
-            console.error("Error fetching profile details:", error);
+            console.error("Error fetching profile details:",error.response?.data || error.message);
         }
     }, [userObjects?.userId, getProfileDetailsEndPoint]);
     useEffect(() => {
         fetchProfileDetails();
     }, [fetchProfileDetails]);
-    useEffect(() => {
-        const uploadProfilePhoto = async () => {
-            if (!photoFile || !userObjects?.userId) return;
-            try {
-                const formData = new FormData();
-                formData.append("UserId", userObjects.userId);
-                formData.append("ProfilePhoto", photoFile);
-                const response = await axios.post(`${config.apiUrl}/Users/UploadProfilePhoto`, formData);
-                if (response.data.success) {
-                    // Check existing photo from backend profile details
-                    const isReplacingPhoto = Boolean(userObjects?.profilePhotoPath);
-                    const updatedPhotoUrl = `${config.apiUrl}/Users/GetProfilePhoto?userId=${encodeURIComponent(userObjects.userId)}&t=${Date.now()}`;
-                    setPhotoPreview(updatedPhotoUrl);
-                    setPhotoFile(null);
-                    window.dispatchEvent(
-                        new CustomEvent("crm:profile-photo-updated", {
-                            detail: { photoUrl: updatedPhotoUrl }
-                        })
-                    );
-                    showMessage(
-                        isReplacingPhoto
-                            ? "Profile photo replaced successfully!"
-                            : "Profile photo uploaded successfully!",
-                        MESSAGE_TYPES.SUCCESS
-                    );
-                }
-            } catch (error) {
-                console.error(
-                    "Profile photo upload failed:",
-                    error.response?.data || error.message
+  
+useEffect(() => {
+    if (!photoFile || !userObjects?.userId) return;
+
+    const uploadProfilePhoto = async () => {
+        try {
+            const formData = new FormData();
+
+            formData.append("UserId", userObjects.userId);
+            formData.append("ProfilePhoto", photoFile);
+
+            const response = await axios.post(
+                `${config.apiUrl}/Users/UploadProfilePhoto`,
+                formData
+            );
+
+            if (response.data.success) {
+
+                // Generate a fresh URL after successful upload
+                const updatedPhotoUrl =
+                    `${config.apiUrl}/Users/GetProfilePhoto?userId=${encodeURIComponent(userObjects.userId)}&t=${Date.now()}`;
+
+                // Update avatar immediately
+                setPhotoPreview(updatedPhotoUrl);
+
+                // Clear selected file
+                setPhotoFile(null);
+
+                // Update navbar profile photo
+                window.dispatchEvent(
+                    new CustomEvent("crm:profile-photo-updated", {
+                        detail: {
+                            photoUrl: updatedPhotoUrl
+                        }
+                    })
                 );
+
+                // Refresh profile details from database
+                await fetchProfileDetails();
+
                 showMessage(
-                    error.response?.data?.message ||
-                    "Failed to upload profile photo.",
+                    "Profile photo uploaded successfully!",
+                    MESSAGE_TYPES.SUCCESS
+                );
+            } else {
+                setPhotoFile(null);
+
+                showMessage(
+                    response.data.message || "Photo upload failed.",
                     MESSAGE_TYPES.ERROR
                 );
-                setPhotoFile(null);
             }
-        };
-        uploadProfilePhoto();
-    }, [photoFile, userObjects?.userId]);
+
+        } catch (error) {
+            console.error(
+                "Profile photo upload failed:",
+                error.response?.data || error.message
+            );
+
+            setPhotoFile(null);
+
+            showMessage(
+                error.response?.data?.message ||
+                "Failed to upload profile photo.",
+                MESSAGE_TYPES.ERROR
+            );
+        }
+    };
+
+    uploadProfilePhoto();
+
+}, [photoFile, userObjects?.userId]);
+
     // const updatedPhotoUrl =
     //     `${config.apiUrl}/Users/GetProfilePhoto?userId=${encodeURIComponent(userObjects.userId)}&t=${Date.now()}`;
     // setPhotoPreview(updatedPhotoUrl);
